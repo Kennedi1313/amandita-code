@@ -905,6 +905,25 @@ const Checkout = () => {
     );
   }
 
+  if (isWhatsAppOnly && !whatsapp) {
+    return (
+      <section className="mx-auto max-w-xl px-5 py-32 text-center">
+        <h1 className="text-2xl font-semibold text-gray-950">
+          A loja ainda não está recebendo pedidos
+        </h1>
+        <p className="my-4 text-gray-600">
+          Seus produtos continuam no carrinho. Volte mais tarde para concluir a compra.
+        </p>
+        <Link
+          className="inline-flex min-h-12 items-center rounded-xl bg-gray-950 px-5 text-white"
+          href="/cart"
+        >
+          Voltar ao carrinho
+        </Link>
+      </section>
+    );
+  }
+
   return (
     <section className="mx-auto mt-16 min-h-[40vh] w-full max-w-6xl px-4 py-6 sm:px-6 md:mt-28 md:py-12">
       <div className="mb-7 flex flex-wrap items-end justify-between gap-3">

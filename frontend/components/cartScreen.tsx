@@ -1,3 +1,4 @@
+import { whatsappNumber } from "@/lib/whatsapp";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -36,6 +37,9 @@ const CartScreen = () => {
   const router = useRouter();
   const { customer } = useAuth();
   const storeInfo = useStoreInfo();
+  const acceptsOrders = Boolean(
+    storeInfo?.mercadoPagoConfigured || whatsappNumber(storeInfo?.whatsapp),
+  );
   const { cartDetails, cartCount, addItemToCart, removeItem } =
     useShoppingCart();
   const [recommendationCandidates, setRecommendationCandidates] = useState<
@@ -390,13 +394,15 @@ const CartScreen = () => {
               </p>
             )}
             <p className="mt-3 text-sm leading-5 text-gray-500">
-              Você escolhe o contato e a forma de entrega na próxima etapa.
+              {acceptsOrders
+                ? "Você escolhe o contato e a forma de entrega na próxima etapa."
+                : "A loja ainda não recebe pedidos. Seus itens continuam no carrinho."}
             </p>
             <button
               type="button"
               onClick={continueToCheckout}
-              disabled={checkingStock || cartCount === 0}
-              className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-wait disabled:opacity-70"
+              disabled={!acceptsOrders || checkingStock || cartCount === 0}
+              className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {checkingStock ? (
                 <>
@@ -408,7 +414,10 @@ const CartScreen = () => {
                 </>
               ) : (
                 <>
-                  Continuar para compra <FiArrowRight aria-hidden="true" />
+                  {acceptsOrders
+                    ? "Continuar para compra"
+                    : "Pedidos indisponíveis"}
+                  {acceptsOrders && <FiArrowRight aria-hidden="true" />}
                 </>
               )}
             </button>
