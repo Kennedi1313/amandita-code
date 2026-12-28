@@ -37,9 +37,15 @@ const CartScreen = () => {
   const router = useRouter();
   const { customer } = useAuth();
   const storeInfo = useStoreInfo();
-  const acceptsOrders = Boolean(
-    storeInfo?.mercadoPagoConfigured || whatsappNumber(storeInfo?.whatsapp),
+  const phone = whatsappNumber(storeInfo?.whatsapp);
+  const acceptsOrders = Boolean(storeInfo?.mercadoPagoConfigured || phone);
+  const directOrder = Boolean(
+    phone &&
+    !storeInfo?.mercadoPagoConfigured &&
+    !storeInfo?.melhorEnvioConfigured &&
+    !(storeInfo?.pickupEnabled && storeInfo.pickupAddress?.street),
   );
+  const [reviewedMessage, setReviewedMessage] = useState("");
   const { cartDetails, cartCount, addItemToCart, removeItem } =
     useShoppingCart();
   const [recommendationCandidates, setRecommendationCandidates] = useState<
@@ -175,6 +181,24 @@ const CartScreen = () => {
     [cartDetails],
   );
 
+  const message = [
+    `Olá, ${storeInfo?.name}! Gostaria de pedir:`,
+    ...Object.values(cartDetails).map((item) => {
+      const variant =
+        item.variationLabel && !item.name.includes(item.variationLabel)
+          ? ` (${item.variationLabel})`
+          : "";
+      return `• ${item.quantity} × ${item.name}${variant}`;
+    }),
+    `Subtotal estimado: ${formatCurrency(totals.subtotal)}`,
+    "Podemos combinar a entrega e o pagamento?",
+    `https://${storeInfo?.domain}`,
+  ].join("\n");
+
+  useEffect(() => {
+    setReviewedMessage("");
+  }, [message]);
+
   const continueToCheckout = async () => {
     if (checkingStock) return;
 
@@ -192,6 +216,11 @@ const CartScreen = () => {
           "Reduza a quantidade ou remova os itens sem estoque para continuar.",
         );
         setCheckingStock(false);
+        return;
+      }
+
+      if (directOrder) {
+        setReviewedMessage(message);
         return;
       }
 
@@ -394,33 +423,57 @@ const CartScreen = () => {
               </p>
             )}
             <p className="mt-3 text-sm leading-5 text-gray-500">
-              {acceptsOrders
-                ? "Você escolhe o contato e a forma de entrega na próxima etapa."
-                : "A loja ainda não recebe pedidos. Seus itens continuam no carrinho."}
+              {directOrder
+                ? "Combine a entrega e o pagamento com a loja pelo WhatsApp."
+                : acceptsOrders
+                  ? "Você escolhe o contato e a forma de entrega na próxima etapa."
+                  : "A loja ainda não recebe pedidos. Seus itens continuam no carrinho."}
             </p>
-            <button
-              type="button"
-              onClick={continueToCheckout}
-              disabled={!acceptsOrders || checkingStock || cartCount === 0}
-              className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {checkingStock ? (
-                <>
-                  <FiLoader
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Conferindo estoque...
-                </>
-              ) : (
-                <>
-                  {acceptsOrders
-                    ? "Continuar para compra"
-                    : "Pedidos indisponíveis"}
-                  {acceptsOrders && <FiArrowRight aria-hidden="true" />}
-                </>
-              )}
-            </button>
+            {directOrder && reviewedMessage === message ? (
+              <div className="mt-4" role="status">
+                <p className="mb-2 text-sm font-semibold">Confira a mensagem</p>
+                <p className="whitespace-pre-line break-words rounded-xl bg-green-50 p-4 text-sm text-green-950">
+                  {message}
+                </p>
+                <a
+                  className="mt-4 flex min-h-12 items-center justify-center rounded-xl bg-green-800 px-4 font-semibold text-white"
+                  href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Abrir WhatsApp
+                </a>
+                <p className="mt-2 text-sm text-gray-600">
+                  Envie a mensagem no WhatsApp e aguarde a confirmação da loja.
+                </p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={continueToCheckout}
+                disabled={!acceptsOrders || checkingStock || cartCount === 0}
+                className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {checkingStock ? (
+                  <>
+                    <FiLoader
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    Conferindo estoque...
+                  </>
+                ) : (
+                  <>
+                    {directOrder
+                      ? "Revisar pedido"
+                      : acceptsOrders
+                        ? "Continuar para compra"
+                        : "Pedidos indisponíveis"}
+                    {acceptsOrders && <FiArrowRight aria-hidden="true" />}
+                  </>
+                )}
+              </button>
+            )}
             <Link
               href="/"
               className="mt-3 inline-flex min-h-10 w-full items-center justify-center text-sm font-semibold text-gray-600 underline decoration-gray-300 underline-offset-4 hover:text-gray-950"
