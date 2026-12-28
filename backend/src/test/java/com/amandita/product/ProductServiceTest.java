@@ -75,13 +75,14 @@ class ProductServiceTest {
         Integer productId = productService.addProduct(
                 new ProductRegistrationRequest(
                         "Produto novo", "Descrição", "0", "12,50", 5, "roupas", 0,
-                        null, "simple", List.of()),
+                        "", "simple", List.of()),
                 7L);
 
         assertThat(productId).isEqualTo(24);
         var productCaptor = org.mockito.ArgumentCaptor.forClass(Product.class);
         verify(productDao).insertProduct(productCaptor.capture());
         assertThat(productCaptor.getValue().isPublished()).isFalse();
+        assertThat(productCaptor.getValue().getProfileImageId()).isNull();
     }
 
     @Test

@@ -176,7 +176,7 @@ public class ProductService {
                 parseBrazilianPrice(productRegistrationRequest.price()),
                 productRegistrationRequest.quantity(),
                 productRegistrationRequest.category(),
-                productRegistrationRequest.profileImageId(),
+                StringUtils.trimToNull(productRegistrationRequest.profileImageId()),
                 productRegistrationRequest.promo()
         );
         Category category = categoryRepository == null ? null : categoryRepository.findByStoreIdAndPath(storeId,
