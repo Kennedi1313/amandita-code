@@ -1,3 +1,4 @@
+import ProductImage from "./components/product/ProductImage";
 import { useEffect, useState } from "react";
 import {
   Badge,
@@ -19,7 +20,6 @@ import {
   HStack,
   Icon,
   IconButton,
-  Image,
   Input,
   Progress,
   Select,
@@ -1284,7 +1284,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                             align={{ base: "flex-start", md: "center" }}
                             direction={{ base: "column", sm: "row" }}
                           >
-                            <Image
+                            <ProductImage
                               w="88px"
                               h="88px"
                               borderRadius="md"

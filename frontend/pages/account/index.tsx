@@ -6,6 +6,7 @@ import { Form, Formik, useFormikContext } from "formik";
 import {
   findAddressByCep,
   getCustomerByEmail,
+  getCustomerPhoto,
   updateCustomer,
 } from "@/lib/client";
 import toast from "react-hot-toast";
@@ -24,7 +25,6 @@ import {
 } from "react-icons/fi";
 import Loading from "@/components/loading";
 import Spinner from "@/components/spinner";
-import { getApiBaseUrl } from "@/lib/productClient";
 import { cepMask, cpfMask, phoneMask } from "@/lib/utils";
 import { useRouter } from "next/router";
 import Image from "next/image";
@@ -160,6 +160,28 @@ const Account = () => {
   const [activeEditor, setActiveEditor] = useState<AccountSection | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileLoadError, setProfileLoadError] = useState("");
+  const [photoOwner, setPhotoOwner] = useState<number>();
+  const [avatar, setAvatar] = useState<string>();
+  useEffect(() => {
+    setAvatar(undefined);
+    if (!photoOwner) return;
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    getCustomerPhoto(photoOwner, controller.signal)
+      .then(({ data }) => {
+        if (controller.signal.aborted || !data.type.startsWith("image/")) return;
+        objectUrl = URL.createObjectURL(data);
+        setAvatar(objectUrl);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAvatar(undefined);
+      });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [photoOwner]);
+
   const [initialValues, setInitialValues] = useState<CustomerForm>({
     id: 0,
     name: "",
@@ -189,6 +211,7 @@ const Account = () => {
     getCustomerByEmail(customer.username)
       .then((res: any) => {
         const values = res.data;
+        setPhotoOwner(values.profileImageId ? values.id : undefined);
         const savedAddress = values.addresses?.[0];
         if (savedAddress) {
           setInitialValues({
@@ -378,9 +401,9 @@ const Account = () => {
           <div className="flex items-center gap-4">
             <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-900 text-xl font-semibold text-white">
               <span>{initialValues.name.charAt(0).toUpperCase()}</span>
-              {initialValues.id && (
+              {avatar && photoOwner === initialValues.id && (
                 <Image
-                  src={`${getApiBaseUrl()}/customers/${initialValues.id}/profile-image`}
+                  src={avatar}
                   alt=""
                   width={56}
                   height={56}

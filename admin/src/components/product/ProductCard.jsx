@@ -1,3 +1,4 @@
+import ProductImage from "./ProductImage";
 import {
   AlertDialog,
   AlertDialogBody,
@@ -9,7 +10,6 @@ import {
   Button,
   Flex,
   HStack,
-  Image,
   Stack,
   Tag,
   Text,
@@ -137,7 +137,7 @@ const ImageSection = ({ id, category, quantity, promo, variations, published }) 
 
   return (
     <Box position="relative" bg="gray.50">
-      <Image
+      <ProductImage
         w="full"
         aspectRatio={1}
         maxH="210px"

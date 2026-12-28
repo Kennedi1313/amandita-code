@@ -16,12 +16,12 @@ cors:
   exposed-headers: "*"
 
 aws:
-  region: sa-east-1
+  region: ${AWS_REGION:sa-east-1}
   s3:
     mock: ${AWS_S3_MOCK:false}
     buckets:
-      customer: amandita-uploads
-      product: amandita-products-uploads
+      customer: ${AWS_S3_BUCKETS_CUSTOMER:amandita-uploads}
+      product: ${AWS_S3_BUCKETS_PRODUCT:amandita-products-uploads}
 
 management:
   endpoints:

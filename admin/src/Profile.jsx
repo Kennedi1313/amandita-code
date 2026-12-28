@@ -1,3 +1,4 @@
+import useApiImage from "./hooks/useApiImage";
 import { useEffect, useState } from "react";
 import {
   Avatar,
@@ -45,6 +46,13 @@ const emptyProfile = {
 const Profile = () => {
   const { customer } = useAuth();
   const [profile, setProfile] = useState(emptyProfile);
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const avatar = useApiImage(
+    profile.id && (profile.profileImageId || photoRevision)
+      ? customerProfilePictureUrl(profile.id)
+      : undefined,
+    photoRevision,
+  );
   const [initialProfile, setInitialProfile] = useState(emptyProfile);
   const [initialAddress, setInitialAddress] = useState(null);
   const [store, setStore] = useState({ instagram: "", whatsapp: "" });
@@ -73,6 +81,7 @@ const Profile = () => {
         const loadedAddress = customerData.addresses?.[0] || address;
         const loadedProfile = {
           id: customerData.id,
+          profileImageId: customerData.profileImageId,
           name: customerData.name || "",
           email: customerData.email || "",
           cpf: customerData.cpf || "",
@@ -149,7 +158,7 @@ const Profile = () => {
       formData.append("file", file);
       await uploadCustomerProfilePicture(profile.id, formData);
       successNotification("Foto atualizada", "Sua nova foto já está no perfil.");
-      setProfile((current) => ({ ...current }));
+      setPhotoRevision((value) => value + 1);
     } catch (error) {
       errorNotification("Não foi possível atualizar a foto", "Tente novamente.");
     } finally {
@@ -198,7 +207,7 @@ const Profile = () => {
               <Box position="relative">
                 <Avatar
                   name={profile.name}
-                  src={profile.id ? customerProfilePictureUrl(profile.id) : undefined}
+                  src={avatar}
                   size="xl"
                   bg="brand.600"
                 />

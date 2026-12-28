@@ -157,8 +157,10 @@ public class ProductController {
     public byte[] getProductProfileImage(
             @PathVariable("productId") Integer productId,
             @RequestParam(value = "imageId", required = false) String imageId,
-            HttpServletRequest httpRequest) {
-        return productService.getProductProfileImage(productId, imageId, (Long) httpRequest.getAttribute("storeId"));
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
+        Long storeId = (Long) httpRequest.getAttribute("storeId");
+        return productService.getProductProfileImage(productId, imageId, storeId, isAdmin(authentication));
     }
 
     @DeleteMapping("{productId}")
@@ -202,10 +204,14 @@ public class ProductController {
     }
 
     @GetMapping("{productId}/images")
-    public ResponseEntity<List<ProductImageDTO>> getImagesByProductId(@PathVariable("productId") Integer productId,
-                                                                      HttpServletRequest httpRequest) {
-        productService.requireProductByIdAndStore(productId, (Long) httpRequest.getAttribute("storeId"));
-        return ResponseEntity.ok(productImageService.getImageUrlsByProductId(productId));
+    public ResponseEntity<List<ProductImageDTO>> getImagesByProductId(
+            @PathVariable("productId") Integer productId,
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
+        Long storeId = (Long) httpRequest.getAttribute("storeId");
+        Product product = productService.requireProductForImage(productId, storeId, isAdmin(authentication));
+        return ResponseEntity.ok(productImageService.getImageUrlsByProductId(
+                productId, product.getStore().getDomain()));
     }
 
     @PostMapping("/sell")

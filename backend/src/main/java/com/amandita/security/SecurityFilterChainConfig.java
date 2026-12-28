@@ -102,7 +102,7 @@ public class SecurityFilterChainConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/v1/products/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/products/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/payment/status/{paymentId}").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/customers/{customerId}/profile-image").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/customers/{customerId}/profile-image").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/customers/email/{email}").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/customers/cpf/{cpf}").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/customers/{customerId}").authenticated()

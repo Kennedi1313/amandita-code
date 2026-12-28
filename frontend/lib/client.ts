@@ -68,6 +68,13 @@ export const getCustomers = async () => {
   }
 };
 
+export const getCustomerPhoto = (id: number, signal: AbortSignal) =>
+  axios.get<Blob>(`${getUrl()}/customers/${id}/profile-image`, {
+    ...getAuthConfig(),
+    responseType: "blob",
+    signal,
+  });
+
 export const getCustomerByEmail = async (email: string) => {
   try {
     return await axios.get(

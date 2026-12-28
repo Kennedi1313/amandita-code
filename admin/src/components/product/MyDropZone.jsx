@@ -1,5 +1,6 @@
+import ProductImage from "./ProductImage";
 import React, { useCallback, useState } from "react";
-import { Box, Flex, Image, Stack, IconButton, Text } from "@chakra-ui/react";
+import { Box, Flex, Stack, IconButton, Text } from "@chakra-ui/react";
 import { useDropzone } from "react-dropzone";
 import { FiUpload, FiX } from "react-icons/fi";
 
@@ -78,7 +79,7 @@ const MyDropzone = ({
                 rounded="md"
                 overflow="hidden"
               >
-                <Image
+                <ProductImage
                   src={isExisting ? item.data.url : item.data.preview}
                   objectFit="cover"
                   boxSize="100%"

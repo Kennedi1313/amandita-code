@@ -38,10 +38,6 @@ public class S3Service {
         }
     }
 
-    public String getObjectUrl(String bucketName, String key) {
-        return "https://%s.s3.amazonaws.com/%s".formatted(bucketName, key);
-    }
-
     public DeleteObjectResponse deleteObject(String bucketName, String key) {
         DeleteObjectRequest deleteObjectRequest = DeleteObjectRequest.builder()
                 .bucket(bucketName)

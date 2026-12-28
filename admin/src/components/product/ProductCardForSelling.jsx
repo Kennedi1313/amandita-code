@@ -1,8 +1,9 @@
+import { productsPictureUrl } from "../../services/product-client";
+import ProductImage from "./ProductImage";
 import {
   Box,
   Button,
   Flex,
-  Image,
   Stack,
   Text,
   useColorModeValue,
@@ -79,12 +80,12 @@ export default function CardWithImageForSelling({
       >
         {/* Product Image */}
         <Stack justify="center" align="center" width="100px" ml={5} p={1}>
-          <Image
+          <ProductImage
             w="100px"
             h="100px"
             minWidth={"100px"}
             objectFit="cover"
-            src={`https://amandita-products-uploads.s3.sa-east-1.amazonaws.com/profile-images/${id}/${profileImageId}.jpg`}
+            src={productsPictureUrl(id, profileImageId)}
             alt={name}
             rounded="md"
           />

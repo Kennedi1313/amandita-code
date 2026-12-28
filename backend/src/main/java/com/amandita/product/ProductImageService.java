@@ -1,8 +1,8 @@
 package com.amandita.product;
 
-import com.amandita.s3.S3Buckets;
-import com.amandita.s3.S3Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
 
@@ -10,27 +10,23 @@ import java.util.List;
 public class ProductImageService {
 
     private final ProductImageDao productImageDao;
-    private final S3Service s3Service;
-    private final S3Buckets s3Buckets;
+    private final String publicApiUrl;
 
-    public ProductImageService(ProductImageDao productImageDao, S3Service s3Service, S3Buckets s3Buckets) {
+    public ProductImageService(ProductImageDao productImageDao,
+                               @Value("${APP_PUBLIC_API_URL:http://localhost:8080}") String publicApiUrl) {
         this.productImageDao = productImageDao;
-        this.s3Service = s3Service;
-        this.s3Buckets = s3Buckets;
+        this.publicApiUrl = publicApiUrl;
     }
 
-    public List<ProductImageDTO> getImageUrlsByProductId(Integer productId) {
-        List<String> imageIds = productImageDao.getImageIdsByProductId(productId);
-
-        return imageIds.stream()
-                .map(id -> new ProductImageDTO(
-                        id,
-                        s3Service.getObjectUrl(
-                                s3Buckets.getProduct(),
-                                "profile-images/%s/%s.jpg".formatted(productId, id)
-                        )
-                ))
+    public List<ProductImageDTO> getImageUrlsByProductId(Integer productId, String storeDomain) {
+        return productImageDao.getImageIdsByProductId(productId).stream()
+                .map(id -> new ProductImageDTO(id, UriComponentsBuilder.fromUriString(publicApiUrl)
+                        .path("/api/v1/products/{productId}/profile-image")
+                        .queryParam("imageId", id)
+                        .queryParam("storeDomain", storeDomain)
+                        .buildAndExpand(productId)
+                        .encode()
+                        .toUriString()))
                 .toList();
     }
 }
-

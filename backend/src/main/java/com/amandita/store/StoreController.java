@@ -9,7 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.sql.Timestamp;
 import java.io.IOException;
@@ -19,6 +19,9 @@ import java.util.Comparator;
 @RestController
 @RequestMapping("api/v1/store")
 public class StoreController {
+
+    @Value("${APP_PUBLIC_API_URL:http://localhost:8080}")
+    private String publicApiUrl;
 
     private final StoreDao storeDao;
     private final CategoryDao categoryDao;
@@ -227,9 +230,11 @@ public class StoreController {
                                                                 @RequestParam("file") MultipartFile file,
                                                                 HttpServletRequest request) {
         Long storeId = (Long) request.getAttribute("storeId");
-        String imageUrl = ServletUriComponentsBuilder
-                .fromCurrentContextPath()
+        Store store = storeDao.findById(storeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        String imageUrl = UriComponentsBuilder.fromUriString(publicApiUrl)
                 .path("/api/v1/store/images/{type}")
+                .queryParam("storeDomain", store.getDomain())
                 .queryParam("v", System.currentTimeMillis())
                 .buildAndExpand(type)
                 .toUriString();

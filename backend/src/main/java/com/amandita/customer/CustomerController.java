@@ -120,8 +120,11 @@ public class CustomerController {
             produces = MediaType.IMAGE_JPEG_VALUE
     )
     public byte[] getCustomerProfileImage(
-            @PathVariable("customerId") Integer customerId) {
-        return customerService.getCustomerProfileImage(customerId);
+            @PathVariable("customerId") Integer customerId,
+            HttpServletRequest request,
+            Authentication authentication) {
+        assertCustomerIdOrAdmin(customerId, authentication);
+        return customerService.getCustomerProfileImage(customerId, (Long) request.getAttribute("storeId"));
     }
 
     private void assertEmailOrAdmin(String email, Authentication authentication) {

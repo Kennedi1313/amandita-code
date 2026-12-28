@@ -3,6 +3,7 @@ package com.amandita.product;
 import com.amandita.Sale.SaleDao;
 import com.amandita.customer.CustomerDao;
 import com.amandita.exception.RequestValidationException;
+import com.amandita.exception.ResourceNotFoundException;
 import com.amandita.s3.S3Buckets;
 import com.amandita.s3.S3Service;
 import com.amandita.store.Store;
@@ -48,6 +49,37 @@ class ProductServiceTest {
     }
 
     @Test
+    void publicImageRequiresPublishedProductInStore() {
+        assertThatThrownBy(() -> productService.getProductProfileImage(12, null, 7L, false))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(productDao).selectPublishedProductByIdAndStore(12, 7L);
+        verifyNoInteractions(s3Service);
+    }
+
+    @Test
+    void adminCanReadPausedProfileButNotUnlinkedImages() {
+        Product product = new Product();
+        product.setProfileImageId("cover");
+        when(productDao.selectProductForImageByIdAndStore(12, 7L)).thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> productService.getProductProfileImage(12, "other", 7L, true))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(s3Service);
+
+        productService.getProductProfileImage(12, null, 7L, true);
+        verify(s3Service).getObject("products", "profile-images/12/cover.jpg");
+    }
+
+    @Test
+    void unlinkedImagesCannotBeDeleted() {
+        when(productDao.selectProductByIdAndStore(12, 7L)).thenReturn(Optional.of(new Product()));
+        when(productDao.selectAllImageIdsByProductId(12)).thenReturn(List.of("cover"));
+        assertThatThrownBy(() -> productService.updateProductImages(12, List.of(), List.of("other"), 7L))
+                .isInstanceOf(RequestValidationException.class);
+        verifyNoInteractions(s3Service);
+    }
+
+    @Test
     void deletingProductMarksItInactiveWithoutRemovingItsRecord() {
         Product product = new Product();
         product.setId(12);
@@ -75,7 +107,7 @@ class ProductServiceTest {
         Integer productId = productService.addProduct(
                 new ProductRegistrationRequest(
                         "Produto novo", "Descrição", "0", "12,50", 5, "roupas", 0,
-                        "", "simple", List.of()),
+                        "untrusted-image-id", "simple", List.of()),
                 7L);
 
         assertThat(productId).isEqualTo(24);

@@ -176,7 +176,8 @@ public class ProductService {
                 parseBrazilianPrice(productRegistrationRequest.price()),
                 productRegistrationRequest.quantity(),
                 productRegistrationRequest.category(),
-                StringUtils.trimToNull(productRegistrationRequest.profileImageId()),
+                // Only a server-generated upload may link an object to a new product.
+                null,
                 productRegistrationRequest.promo()
         );
         Category category = categoryRepository == null ? null : categoryRepository.findByStoreIdAndPath(storeId,
@@ -440,6 +441,9 @@ public class ProductService {
     private void validateProductImageCount(List<String> existingImageIds, List<MultipartFile> files,
                                            List<String> imagesToDelete) {
         Set<String> imagesBeingDeleted = new HashSet<>(imagesToDelete);
+        if (!existingImageIds.containsAll(imagesBeingDeleted)) {
+            throw new RequestValidationException("A imagem não pertence a este produto.");
+        }
         long remainingImages = existingImageIds.stream()
                 .filter(imageId -> !imagesBeingDeleted.contains(imageId))
                 .count();
@@ -449,15 +453,22 @@ public class ProductService {
         }
     }
 
-    public byte[] getProductProfileImage(Integer productId, String imageId, Long storeId) {
-        Product product = productDao.selectProductForImageByIdAndStore(productId, storeId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "produto com id [%s] não encontrado nesta loja".formatted(productId)
-                ));
-        ProductDTO productDTO = productDTOMapper.apply(product);
-        String selectedImageId = StringUtils.isNotBlank(imageId) ? imageId : productDTO.profileImageId();
+    public Product requireProductForImage(Integer productId, Long storeId, boolean admin) {
+        var result = admin
+                ? productDao.selectProductForImageByIdAndStore(productId, storeId)
+                : productDao.selectPublishedProductByIdAndStore(productId, storeId);
+        return result.orElseThrow(() -> new ResourceNotFoundException(
+                "produto com id [%s] não encontrado nesta loja".formatted(productId)
+        ));
+    }
 
-        if (StringUtils.isBlank(selectedImageId)) {
+    public byte[] getProductProfileImage(Integer productId, String imageId, Long storeId, boolean admin) {
+        Product product = requireProductForImage(productId, storeId, admin);
+        String selectedImageId = StringUtils.defaultIfBlank(imageId, product.getProfileImageId());
+        if (StringUtils.isBlank(selectedImageId)
+                || !selectedImageId.matches("[A-Za-z0-9_-]+")
+                || (!selectedImageId.equals(product.getProfileImageId())
+                && product.getImages().stream().noneMatch(image -> selectedImageId.equals(image.getImageId())))) {
             throw new ResourceNotFoundException(
                     "product with id [%s] profile image not found".formatted(productId));
         }

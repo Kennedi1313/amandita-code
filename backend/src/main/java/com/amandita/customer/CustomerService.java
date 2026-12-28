@@ -289,13 +289,8 @@ public class CustomerService {
         customerDao.updateCustomerProfileImageId(profileImageId, customerId);
     }
 
-    public byte[] getCustomerProfileImage(Integer customerId) {
-        var customer = customerDao.selectCustomerById(customerId)
-                .map(customerDTOMapper)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "customer with id [%s] not found".formatted(customerId)
-                ));
-
+    public byte[] getCustomerProfileImage(Integer customerId, Long storeId) {
+        CustomerDTO customer = getCustomerByIdAndStore(customerId, storeId);
         if (StringUtils.isBlank(customer.profileImageId())) {
             throw new ResourceNotFoundException(
                     "customer with id [%s] profile image not found".formatted(customerId));
