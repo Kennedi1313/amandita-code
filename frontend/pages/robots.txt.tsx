@@ -1,7 +1,8 @@
 import { GetServerSideProps } from "next";
 
 export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
-  const forwardedHost = req.headers["x-forwarded-host"];
+  const forwardedHost = req.headers["x-mostra-host"]
+    || req.headers["x-forwarded-host"];
   const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)
     || req.headers.host
     || "";

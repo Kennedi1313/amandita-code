@@ -861,7 +861,7 @@ export default function Details(props: Product) {
 
 export async function getServerSideProps({ params, req }: any) {
   try {
-    const host = String(req?.headers?.host || "")
+    const host = String(req?.headers?.["x-mostra-host"] || req?.headers?.host || "")
       .split(":")[0]
       .toLowerCase();
     const data = await getProductsByIdForDomain(params.id, host);

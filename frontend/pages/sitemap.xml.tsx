@@ -7,7 +7,8 @@ const escapeXml = (value: string) =>
     .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 const getRequestHost = (request: Parameters<GetServerSideProps>[0]["req"]) => {
-  const forwardedHost = request.headers["x-forwarded-host"];
+  const forwardedHost = request.headers["x-mostra-host"]
+    || request.headers["x-forwarded-host"];
   const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)
     || request.headers.host
     || "";
