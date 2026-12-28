@@ -7,6 +7,7 @@ import com.amandita.customer.Customer;
 import com.amandita.customer.CustomerDTOMapper;
 import com.amandita.jwt.JWTUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -125,18 +126,22 @@ public class ProductController {
         productService.updateProductProfileImage(productId, file, (Long) httpRequest.getAttribute("storeId"));
     }
 
+    @Transactional
     @PostMapping(value = "/with-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> createProductWithImages(
             @RequestPart("product") ProductRegistrationRequest productRequest,
-            @RequestPart("files") List<MultipartFile> files,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files,
             HttpServletRequest httpRequest) {
 
-        productService.validateNewProductImageCount(files.size());
+        List<MultipartFile> images = files == null ? List.of() : files;
+        productService.validateNewProductImageCount(images.size());
         Long storeId = (Long) httpRequest.getAttribute("storeId");
 
         Integer productId = productService.addProduct(productRequest, storeId);
 
-        productService.updateProductImages(productId, files, new ArrayList<>(), storeId);
+        if (!images.isEmpty()) {
+            productService.updateProductImages(productId, images, new ArrayList<>(), storeId);
+        }
 
         if ("variable".equalsIgnoreCase(productRequest.productType()) && productRequest.variations() != null) {
             productService.addProductVariations(productId, productRequest, storeId);

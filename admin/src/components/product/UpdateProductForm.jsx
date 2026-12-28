@@ -47,7 +47,10 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
     Number(String(value || "").replace(/\D/g, ""));
 
   const validateProductBeforeSave = (updatedProduct, finalVariations) => {
-    if (existingImages.length + newImages.length === 0) {
+    if (
+      import.meta.env.VITE_STAGE !== "true" &&
+      existingImages.length + newImages.length === 0
+    ) {
       return "Mantenha pelo menos uma imagem do produto.";
     }
 

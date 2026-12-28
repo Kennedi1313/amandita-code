@@ -43,7 +43,7 @@ const CreateProductForm = ({ fetchProducts }) => {
     Number(String(value || "").replace(/\D/g, ""));
 
   const validateProductBeforeSave = (product, finalVariations) => {
-    if (newImages.length === 0) {
+    if (import.meta.env.VITE_STAGE !== "true" && newImages.length === 0) {
       return "Adicione pelo menos uma imagem do produto.";
     }
 
@@ -175,9 +175,8 @@ const CreateProductForm = ({ fetchProducts }) => {
           setVariationData([]);
         })
         .catch((err) => {
-          console.log(err);
           errorNotification(
-            err.code,
+            "Não foi possível salvar o produto",
             err.response?.data?.message || "Erro ao salvar o produto",
           );
         })
@@ -217,7 +216,11 @@ const CreateProductForm = ({ fetchProducts }) => {
     <>
       <FormikProvider value={formik}>
         <VStack mb={"5"}>
-          <Text fontWeight="semibold">Fotos do produto (pelo menos uma)</Text>
+          <Text fontWeight="semibold">
+            {import.meta.env.VITE_STAGE === "true"
+              ? "Fotos opcionais no ambiente de testes"
+              : "Fotos do produto (pelo menos uma)"}
+          </Text>
           <MyDropzone
             existingImages={existingImages}
             setExistingImages={setExistingImages}

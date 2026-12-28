@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.server.ResponseStatusException;
 
+import software.amazon.awssdk.core.exception.SdkException;
+
 import java.time.LocalDateTime;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -150,6 +152,18 @@ public class DefaultExceptionHandler {
         );
 
         return new ResponseEntity<>(apiError, status);
+    }
+
+    @ExceptionHandler(SdkException.class)
+    public ResponseEntity<ApiError> handleStorageFailure(SdkException error, HttpServletRequest request) {
+        LOGGER.log(Level.SEVERE, "Storage request failed: " + error.getClass().getSimpleName());
+        HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
+        return ResponseEntity.status(status).body(new ApiError(
+                request.getRequestURI(),
+                "O serviço de fotos está indisponível. Tente novamente mais tarde.",
+                status.value(),
+                LocalDateTime.now()
+        ));
     }
 
     @ExceptionHandler(Exception.class)
