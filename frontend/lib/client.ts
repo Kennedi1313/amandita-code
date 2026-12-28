@@ -232,13 +232,22 @@ export const updateCustomer = async (
 };
 
 export const getStoreInfo = async () => {
-  try {
-    return await axios.get(`${getUrl()}/store/info`, {
+  // Render may suspend a free instance between visits. Retry only this read.
+  const stage = process.env.NEXT_PUBLIC_STAGE === "true";
+  const request = () =>
+    axios.get(`${getUrl()}/store/info`, {
       ...getStoreRequestConfig(),
-      timeout: 15000,
+      timeout: stage ? 75000 : 15000,
     });
-  } catch (e) {
-    throw e;
+  try {
+    return await request();
+  } catch (error) {
+    if (!stage || !axios.isAxiosError(error)) throw error;
+    const retryable =
+      error.code === "ECONNABORTED" ||
+      [502, 503, 504, 524].includes(error.response?.status ?? 0);
+    if (!retryable) throw error;
+    return request();
   }
 };
 

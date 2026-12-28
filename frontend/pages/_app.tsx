@@ -57,6 +57,12 @@ export default function App({ Component, pageProps }: AppProps) {
     };
   }, [router.events]);
   const { store: storeInfo, status } = useStoreState();
+  const [slowStart, setSlowStart] = useState(false);
+  useEffect(() => {
+    if (status !== "loading") return;
+    const timer = window.setTimeout(() => setSlowStart(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
   const isNotFoundPage = router.pathname === "/404";
   if (!storeInfo && !isNotFoundPage) {
     const loading = status === "loading";
@@ -71,6 +77,12 @@ export default function App({ Component, pageProps }: AppProps) {
                 ? "Loja não encontrada"
                 : "Não foi possível abrir a loja"}
           </h1>
+          {loading && slowStart && (
+            <p className="my-4 text-stone-600">
+              A loja está demorando um pouco para abrir. Você pode aguardar aqui
+              sem atualizar a página.
+            </p>
+          )}
           {!loading && (
             <>
               <p className="my-4 text-stone-600">
