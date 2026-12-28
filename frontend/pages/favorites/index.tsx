@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import ProductPhoto from "@/components/productPhoto";
 import { useShoppingFavorites } from "@/hooks/use-shopping-favorites";
 import { getProductImageUrl } from "@/lib/productClient";
 import ProductPrice from "@/components/productPrice";
@@ -111,8 +111,8 @@ export default function Favorites() {
                     href={`/details/${item.id}`}
                     className="relative h-32 w-28 flex-shrink-0 overflow-hidden rounded-md bg-gray-100 sm:h-36 sm:w-32"
                   >
-                    <Image
-                      src={getProductImageUrl(item.id)}
+                    <ProductPhoto
+                      src={item.profileImageId ? getProductImageUrl(item.id) : null}
                       alt={item.name}
                       fill
                       quality={70}

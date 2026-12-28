@@ -1,3 +1,4 @@
+import { PhotoPlaceholder } from "@/components/productPhoto";
 import { whatsappNumber as normalizeWhatsapp } from "@/lib/whatsapp";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
@@ -39,6 +40,7 @@ type ShippingQuote = {
 
 export default function Details(props: Product) {
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
+  const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const [zoomImageId, setZoomImageId] = useState<string | null>(null);
   const [shippingZip, setShippingZip] = useState("");
   const [shippingQuotes, setShippingQuotes] = useState<ShippingQuote[]>([]);
@@ -236,7 +238,7 @@ export default function Details(props: Product) {
   );
   const imageIds = (
     props.imagesIds?.length ? props.imagesIds : [props.profileImageId]
-  ).filter(Boolean);
+  ).filter((id) => id && !failedPhotos.includes(id));
   const hasConfiguredPickup = Boolean(
     storeInfo.pickupEnabled &&
     storeInfo.pickupAddress?.zip?.trim() &&
@@ -468,6 +470,7 @@ export default function Details(props: Product) {
                         width={768}
                         height={640}
                         priority={i === 0}
+                        onError={() => setFailedPhotos((ids) => [...ids, img])}
                         className="h-full w-full object-contain"
                       />
                       <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-black/65 px-3 py-2 text-xs font-semibold text-white opacity-100 transition group-hover:bg-black/80 sm:opacity-0 sm:group-hover:opacity-100">
@@ -478,9 +481,7 @@ export default function Details(props: Product) {
                 ))}
               </Swiper>
             ) : (
-              <div className="flex h-full items-center justify-center text-gray-500">
-                Produto sem imagem
-              </div>
+              <PhotoPlaceholder name={props.name} showLabel />
             )}
           </div>
 
@@ -813,6 +814,7 @@ export default function Details(props: Product) {
           </button>
           <Image
             src={getProductImageUrl(props.id, zoomImageId)}
+            onError={() => setZoomImageId(null)}
             alt={props.name}
             width={1600}
             height={1600}

@@ -1,5 +1,5 @@
 import { useShoppingFavorites } from "@/hooks/use-shopping-favorites";
-import Image from "next/image";
+import ProductPhoto from "@/components/productPhoto";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
@@ -115,9 +115,10 @@ export default function Item(props: ItemProps) {
         className="group flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-2 shadow-sm transition hover:-translate-y-0.5 hover:border-gray-200 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 sm:p-3"
       >
         <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#f4f2ef]">
-          <Image
-            src={getProductImageUrl(props.id)}
+          <ProductPhoto
+            src={props.profileImageId ? getProductImageUrl(props.id) : null}
             alt={props.name}
+            showLabel
             quality={50}
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             fill

@@ -78,6 +78,8 @@ export default function Home({ products, itemsCount }: HomeProps) {
   const [productList, setProductList] = useState<Product[]>(products);
   const [productListSize, setProductListSize] = useState<number>(itemsCount);
   const [hasMounted, setHasMounted] = useState(false);
+  const [failedDesktop, setFailedDesktop] = useState<string>();
+  const [failedMobile, setFailedMobile] = useState<string>();
   const [loadError, setLoadError] = useState(false);
   const fetchProducts = async () => {
     setHasMounted(false);
@@ -98,10 +100,10 @@ export default function Home({ products, itemsCount }: HomeProps) {
   }, []);
   const storeInfo = useStoreInfo();
   if (!storeInfo) return null;
-  const desktopBannerSrc = storeInfo.bannerUrl
+  const desktopBannerSrc = storeInfo.bannerUrl && storeInfo.bannerUrl !== failedDesktop
     ? getBannerSource(storeInfo.bannerUrl)
     : "";
-  const mobileBannerSrc = storeInfo.bannerMobileUrl
+  const mobileBannerSrc = storeInfo.bannerMobileUrl && storeInfo.bannerMobileUrl !== failedMobile
     ? getBannerSource(storeInfo.bannerMobileUrl)
     : "";
   const hasAnyBanner = Boolean(desktopBannerSrc || mobileBannerSrc);
@@ -119,8 +121,7 @@ export default function Home({ products, itemsCount }: HomeProps) {
   );
   const canPickup = storeInfo.pickupEnabled === true && hasPickupAddress;
   const canDeliverLocally = Boolean(
-    canPayOnline &&
-      storeInfo.localDeliveryEnabled &&
+    storeInfo.localDeliveryEnabled &&
       storeInfo.shippingOriginZip?.replace(/\D/g, "").length === 8 &&
       (storeInfo.deliveryDistanceRanges?.length || 0) > 0,
   );
@@ -193,6 +194,7 @@ export default function Home({ products, itemsCount }: HomeProps) {
               >
                 <Image
                   src={desktopBannerSrc}
+                  onError={() => setFailedDesktop(storeInfo.bannerUrl)}
                   alt={`Vitrine da loja ${storeInfo.name}`}
                   fill
                   priority
@@ -209,6 +211,7 @@ export default function Home({ products, itemsCount }: HomeProps) {
               >
                 <Image
                   src={mobileBannerSrc}
+                  onError={() => setFailedMobile(storeInfo.bannerMobileUrl)}
                   alt={`Vitrine da loja ${storeInfo.name}`}
                   fill
                   priority

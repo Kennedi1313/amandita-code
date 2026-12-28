@@ -16,7 +16,7 @@ import {
   FiXCircle,
 } from "react-icons/fi";
 import Loading from "@/components/loading";
-import Image from "next/image";
+import ProductPhoto from "@/components/productPhoto";
 import { createProductReview, getMyReviewedSaleItems } from "@/lib/client";
 
 const Sales = () => {
@@ -356,7 +356,7 @@ const Sales = () => {
                             key={index}
                             className="bg-white rounded-md border border-gray-100 p-3 flex gap-3"
                           >
-                            <Image
+                            <ProductPhoto
                               className="w-20 h-20 md:w-24 md:h-24 object-cover rounded-md shrink-0"
                               src={getProductImageUrl(item.product.id)}
                               alt={item.product.name}

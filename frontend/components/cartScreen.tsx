@@ -1,5 +1,6 @@
+import { linePrice, priceToCents } from "@/lib/cartPrices";
 import { whatsappNumber } from "@/lib/whatsapp";
-import Image from "next/image";
+import ProductPhoto from "@/components/productPhoto";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { toast } from "react-hot-toast";
@@ -26,13 +27,6 @@ import { hasGuestCheckoutAccess } from "@/lib/guestCheckout";
 import { formatCurrency } from "@/lib/utils";
 import { Product, ProductVariation } from "@/types/ProductTypes";
 
-const priceToCents = (price: string | number) => {
-  const normalized = String(price || "0")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  return Math.round(Number(normalized) * 100) || 0;
-};
-
 const CartScreen = () => {
   const router = useRouter();
   const { customer } = useAuth();
@@ -43,7 +37,7 @@ const CartScreen = () => {
     phone &&
     !storeInfo?.mercadoPagoConfigured &&
     !storeInfo?.melhorEnvioConfigured &&
-    !(storeInfo?.pickupEnabled && storeInfo.pickupAddress?.street),
+    !storeInfo?.checkoutEnabled,
   );
   const [reviewedMessage, setReviewedMessage] = useState("");
   const { cartDetails, cartCount, addItemToCart, removeItem } =
@@ -171,9 +165,7 @@ const CartScreen = () => {
           const itemPrice =
             priceToCents(item.price) * Number(item.quantity || 0);
           sum.full += itemPrice;
-          sum.subtotal += Math.round(
-            itemPrice * (1 - Number(item.promo || 0) / 100),
-          );
+          sum.subtotal += linePrice(item);
           return sum;
         },
         { subtotal: 0, full: 0 },
@@ -225,7 +217,9 @@ const CartScreen = () => {
       }
 
       await router.push(
-        customer || hasGuestCheckoutAccess()
+        !storeInfo?.mercadoPagoConfigured ||
+          customer ||
+          hasGuestCheckoutAccess()
           ? "/checkout"
           : `/login?redirect=${encodeURIComponent("/checkout")}`,
       );
@@ -322,10 +316,14 @@ const CartScreen = () => {
                           className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-[4.5rem] sm:w-[4.5rem]"
                           aria-label={`Ver ${productName}`}
                         >
-                          <Image
-                            src={getProductImageUrl(
-                              product.productId || product.id,
-                            )}
+                          <ProductPhoto
+                            src={
+                              product.profileImageId
+                                ? getProductImageUrl(
+                                    product.productId || product.id,
+                                  )
+                                : null
+                            }
                             alt={productName}
                             fill
                             className="object-cover"
@@ -426,7 +424,9 @@ const CartScreen = () => {
               {directOrder
                 ? "Combine a entrega e o pagamento com a loja pelo WhatsApp."
                 : acceptsOrders
-                  ? "Você escolhe o contato e a forma de entrega na próxima etapa."
+                  ? storeInfo.mercadoPagoConfigured
+                    ? "Você escolhe o contato e a forma de entrega na próxima etapa."
+                    : "Escolha como receber o pedido e confirme com a loja pelo WhatsApp."
                   : "A loja ainda não recebe pedidos. Seus itens continuam no carrinho."}
             </p>
             {directOrder && reviewedMessage === message ? (
@@ -516,8 +516,12 @@ const CartScreen = () => {
                         className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gray-100"
                         aria-label={`Ver ${product.name}`}
                       >
-                        <Image
-                          src={getProductImageUrl(product.id)}
+                        <ProductPhoto
+                          src={
+                            product.profileImageId
+                              ? getProductImageUrl(product.id)
+                              : null
+                          }
                           alt={product.name}
                           fill
                           className="object-cover"

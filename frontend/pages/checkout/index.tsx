@@ -1,3 +1,4 @@
+import { linePrice, priceToCents } from "@/lib/cartPrices";
 import { rememberCheckoutCart } from "@/lib/checkout-cart";
 import { whatsappNumber as normalizeWhatsapp } from "@/lib/whatsapp";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -45,8 +46,11 @@ const Checkout = () => {
   const { cartDetails, cartCount } = useShoppingCart();
   const [hasMounted, setHasMounted] = useState(false);
   const [checkoutAccessResolved, setCheckoutAccessResolved] = useState(false);
-  const { customer } = useAuth();
+  const { customer: signedInCustomer } = useAuth();
   const storeInfo = useStoreInfo();
+  const paymentConfigured = storeInfo?.mercadoPagoConfigured === true;
+  const isWhatsAppOnly = Boolean(storeInfo && !paymentConfigured);
+  const customer = paymentConfigured ? signedInCustomer : null;
   const whatsapp = normalizeWhatsapp(storeInfo?.whatsapp);
   const [frete, setFrete] = useState(0);
   const [deliveryQuote, setDeliveryQuote] = useState<any>(null);
@@ -83,7 +87,9 @@ const Checkout = () => {
   const [shippingZipLookupError, setShippingZipLookupError] = useState("");
   const [verifiedShippingZip, setVerifiedShippingZip] = useState("");
   const [guestDraftLoaded, setGuestDraftLoaded] = useState(false);
-  const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
+  const [requestedStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
+  const checkoutStep =
+    isWhatsAppOnly && requestedStep === 1 ? 2 : requestedStep;
   const [deliverySubstep, setDeliverySubstep] = useState<"method" | "address">(
     "method",
   );
@@ -151,13 +157,8 @@ const Checkout = () => {
   const fetchProducts = useCallback(() => {
     const { total, fullPrice } = Object.entries(cartDetails).reduce(
       (acc, [_, product]) => {
-        const itemFullPrice =
-          parseFloat(product.price.replace(".", "").replace(",", "")) *
-          product.quantity;
-        const itemDiscountedPrice = itemFullPrice * (1 - product.promo / 100);
-
-        acc.total += itemDiscountedPrice;
-        acc.fullPrice += itemFullPrice;
+        acc.total += linePrice(product);
+        acc.fullPrice += priceToCents(product.price) * product.quantity;
 
         return acc;
       },
@@ -170,6 +171,10 @@ const Checkout = () => {
 
   useEffect(() => {
     setHasMounted(true);
+    if (!paymentConfigured) {
+      setGuestDraftLoaded(isWhatsAppOnly);
+      return;
+    }
     if (customer?.username) {
       fetchCustomers();
       setGuestDraftLoaded(true);
@@ -184,24 +189,30 @@ const Checkout = () => {
       setGuestAddress(draft.address);
       setGuestDraftLoaded(true);
     }
-  }, [customer?.username, fetchCustomers]);
+  }, [customer?.username, fetchCustomers, paymentConfigured, isWhatsAppOnly]);
 
   useEffect(() => {
-    if (!hasMounted || !router.isReady) return;
-    if (customer || hasGuestCheckoutAccess()) {
+    if (!hasMounted || !router.isReady || !storeInfo) return;
+    if (isWhatsAppOnly || customer || hasGuestCheckoutAccess()) {
       setCheckoutAccessResolved(true);
       return;
     }
 
     router.replace(`/login?redirect=${encodeURIComponent("/checkout")}`);
-  }, [customer, hasMounted, router]);
+  }, [customer, hasMounted, router, isWhatsAppOnly, storeInfo]);
 
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
 
-  const pickupEnabled = storeInfo?.pickupEnabled !== false;
-  const localDeliveryEnabled = storeInfo?.localDeliveryEnabled !== false;
+  const pickupEnabled = storeInfo?.pickupEnabled === true;
+  const localDeliveryEnabled = Boolean(
+    storeInfo?.localDeliveryEnabled &&
+    storeInfo.shippingOriginZip?.replace(/\D/g, "").length === 8 &&
+    storeInfo.deliveryDistanceRanges?.length,
+  );
+  const canShip = localDeliveryEnabled || storeInfo?.melhorEnvioConfigured;
+
   const freeShippingMinAmount = storeInfo?.freeShippingMinAmount || 0;
   const localDeliveryEta = String(storeInfo?.localDeliveryEta || "").trim();
   const localDeliveryEtaLabel = /^\d+(?:[,.]\d+)?$/.test(localDeliveryEta)
@@ -236,12 +247,11 @@ const Checkout = () => {
     pickupAddress?.city?.trim() &&
     pickupAddress?.state?.trim(),
   );
+  const canPickup = pickupEnabled && pickupAddressConfigured;
   const pickupAddressLabel = pickupAddressConfigured
     ? `${pickupAddress?.street}, ${pickupAddress?.number} · ${pickupAddress?.district}, ${pickupAddress?.city} - ${pickupAddress?.state} · CEP ${pickupAddress?.zip}`
     : "A loja ainda não informou o endereço de retirada.";
-  const mercadoPagoConfigured = storeInfo?.mercadoPagoConfigured === true;
-  const paymentConfigured = mercadoPagoConfigured;
-  const isWhatsAppOnly = !paymentConfigured;
+
   const customerProfileLoading =
     Boolean(customer?.username) &&
     (customerDataEmail !== customer.username ||
@@ -253,9 +263,15 @@ const Checkout = () => {
     customerDataStatus === "error";
 
   useEffect(() => {
-    if (!guestDraftLoaded || customer) return;
+    if (!paymentConfigured || !guestDraftLoaded || customer) return;
     saveGuestCheckoutDraft({ ...guestContact, address: guestAddress });
-  }, [guestDraftLoaded, customer, guestContact, guestAddress]);
+  }, [
+    paymentConfigured,
+    guestDraftLoaded,
+    customer,
+    guestContact,
+    guestAddress,
+  ]);
 
   const melhorEnvioOptions = useMemo(
     () =>
@@ -292,9 +308,7 @@ const Checkout = () => {
               available: pickupAddressConfigured,
             }
           : null,
-        paymentConfigured &&
-        localDeliveryEnabled &&
-        deliveryQuote?.available !== false
+        localDeliveryEnabled
           ? {
               method: "local_delivery",
               label: "Entrega local",
@@ -316,7 +330,6 @@ const Checkout = () => {
     [
       pickupEnabled,
       pickupAddressConfigured,
-      paymentConfigured,
       localDeliveryEnabled,
       deliveryQuote?.available,
       deliveryQuote?.fee,
@@ -412,7 +425,12 @@ const Checkout = () => {
     };
   }, [customer, customer?.username, address?.zip]);
   useEffect(() => {
-    if (!localDeliveryEnabled || !address?.zip || discountPrice <= 0) {
+    if (
+      !localDeliveryEnabled ||
+      !hasValidShippingZip ||
+      !address?.zip ||
+      discountPrice <= 0
+    ) {
       setDeliveryQuote(null);
       setQuoteLoading(false);
       return;
@@ -439,13 +457,21 @@ const Checkout = () => {
     return () => {
       active = false;
     };
-  }, [localDeliveryEnabled, address?.zip, discountPrice, storeInfo?.domain]);
+  }, [
+    localDeliveryEnabled,
+    hasValidShippingZip,
+    address?.zip,
+    discountPrice,
+    storeInfo?.domain,
+  ]);
   useEffect(() => {
     if (
       !storeInfo?.melhorEnvioConfigured ||
+      !hasValidShippingZip ||
       !address?.zip ||
       discountPrice <= 0
     ) {
+      setMelhorEnvioQuoteLoading(false);
       setMelhorEnvioQuotes([]);
       setMelhorEnvioQuoteError("");
       return;
@@ -521,6 +547,7 @@ const Checkout = () => {
     };
   }, [
     storeInfo?.melhorEnvioConfigured,
+    hasValidShippingZip,
     melhorEnvioOriginZip,
     address?.zip,
     discountPrice,
@@ -538,11 +565,12 @@ const Checkout = () => {
       setFrete(0);
   }, [shippingMethod, deliveryQuote, selectedShippingOption?.fee]);
   const missingCheckoutFields = [
+    paymentConfigured &&
     !customer &&
     !isGuestCheckoutDraftComplete({ ...guestContact, address: guestAddress })
       ? "dados do comprador"
       : null,
-    !hasValidShippingZip
+    requiresDeliveryAddress && !hasValidShippingZip
       ? shippingZipLookup
         ? "aguarde a validação do CEP"
         : "CEP válido"
@@ -565,7 +593,7 @@ const Checkout = () => {
     requiresDeliveryAddress && (!address || !hasText(address.city))
       ? "cidade"
       : null,
-    requiresDeliveryAddress && (!address || !hasText(address.state))
+    requiresDeliveryAddress && !/^[a-z]{2}$/i.test(address?.state || "")
       ? "UF"
       : null,
   ].filter(Boolean) as string[];
@@ -576,10 +604,10 @@ const Checkout = () => {
     missingCheckoutFields.length === 0 &&
     shippingOptions.length > 0;
   const hasValidDeliveryQuote =
-    hasValidShippingZip &&
-    (isWhatsAppOnly ||
-      selectedShippingOption?.method !== "local_delivery" ||
-      (deliveryQuote?.available && !quoteLoading));
+    !requiresDeliveryAddress ||
+    (hasValidShippingZip &&
+      (selectedShippingOption?.method !== "local_delivery" ||
+        (deliveryQuote?.available && !quoteLoading)));
   const hasValidSelectedShipping = selectedShippingOption?.method?.startsWith(
     "melhor_envio:",
   )
@@ -598,9 +626,9 @@ const Checkout = () => {
     ...guestContact,
     address: guestAddress,
   });
-  const canContinueFromContact = customer
-    ? customerContactIsComplete
-    : guestContactIsComplete;
+  const canContinueFromContact =
+    isWhatsAppOnly ||
+    (customer ? customerContactIsComplete : guestContactIsComplete);
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -647,7 +675,6 @@ const Checkout = () => {
 
   const canContinueFromShippingMethod =
     canContinueFromContact &&
-    hasValidShippingZip &&
     shippingOptions.length > 0 &&
     !customerProfileLoading &&
     !customerProfileError &&
@@ -745,7 +772,10 @@ const Checkout = () => {
       (option) => option.method !== "pickup" || pickupAddressConfigured,
     );
     const nextOption =
-      !shippingManuallySelected && isFreeLocalDelivery && freeDeliveryOption
+      checkoutStep === 2 &&
+      !shippingManuallySelected &&
+      isFreeLocalDelivery &&
+      freeDeliveryOption
         ? freeDeliveryOption
         : currentOption &&
             (currentOption.method !== "pickup" || pickupAddressConfigured)
@@ -762,6 +792,7 @@ const Checkout = () => {
     pickupEnabled,
     pickupAddressConfigured,
     localDeliveryEnabled,
+    checkoutStep,
     isFreeLocalDelivery,
     shippingManuallySelected,
     shippingOptions,
@@ -774,28 +805,30 @@ const Checkout = () => {
   const buildWhatsAppMessage = () => {
     const items = Object.values(cartDetails)
       .map((product: any) => {
-        const variation = product.variationLabel
-          ? ` (${product.variationLabel})`
-          : "";
+        const variation =
+          product.variationLabel &&
+          !product.name.includes(product.variationLabel)
+            ? ` (${product.variationLabel})`
+            : "";
         return `- ${product.quantity}x ${product.name}${variation}`;
       })
       .join("\n");
     const addressText =
-      selectedShippingOption?.method === "local_delivery" && address
-        ? `\nEndereço: ${address.street}, ${address.number} - ${address.district}, ${address.city} - CEP ${address.zip}`
+      requiresDeliveryAddress && address
+        ? `\nEndereço: ${address.street}, ${address.number} - ${address.district}, ${address.city} - ${address.state} - CEP ${address.zip}${address.reference ? "\nReferência: " + address.reference : ""}`
         : "";
     const pickupText =
       selectedShippingOption?.method === "pickup"
         ? `\nEndereço para retirada: ${pickupAddressLabel}${pickupAddress?.reference ? `\nReferência: ${pickupAddress.reference}` : ""}`
         : "";
-    const deliveryCost =
-      selectedShippingOption?.method === "local_delivery" &&
-      !deliveryQuote?.available
-        ? "a confirmar com a loja"
-        : frete > 0
-          ? formatCurrency(frete)
-          : "Grátis";
-    return `Olá! Gostaria de fazer este pedido:\n\n${items}\n\nEntrega: ${shippingLabel || "Retirada"} - ${deliveryCost}${addressText}${pickupText}\nTotal estimado: ${deliveryQuote?.available || selectedShippingOption?.method !== "local_delivery" ? formatCurrency(discountPrice + frete) : "a confirmar com a loja"}`;
+    return [
+      `Olá, ${storeInfo.name}! Gostaria de fazer este pedido:`,
+      items,
+      `Recebimento: ${selectedShippingOption.label} - ${shippingPriceLabel}${addressText}${pickupText}`,
+      `Total estimado: ${formatCurrency(discountPrice + frete)}`,
+      "Podemos confirmar a disponibilidade e combinar o pagamento?",
+      `https://${storeInfo.domain}`,
+    ].join("\n\n");
   };
 
   const handleFinalizeSale = async () => {
@@ -912,7 +945,8 @@ const Checkout = () => {
           A loja ainda não está recebendo pedidos
         </h1>
         <p className="my-4 text-gray-600">
-          Seus produtos continuam no carrinho. Volte mais tarde para concluir a compra.
+          Seus produtos continuam no carrinho. Volte mais tarde para concluir a
+          compra.
         </p>
         <Link
           className="inline-flex min-h-12 items-center rounded-xl bg-gray-950 px-5 text-white"
@@ -935,7 +969,9 @@ const Checkout = () => {
                 ? deliverySubstep === "address" && requiresDeliveryAddress
                   ? "Endereço de entrega"
                   : "Entrega"
-                : "Pagamento"}
+                : isWhatsAppOnly
+                  ? "Revisão do pedido"
+                  : "Pagamento"}
           </h1>
           <p className="mt-2 text-base text-gray-600">
             {cartCount} {cartCount === 1 ? "item" : "itens"} no seu pedido
@@ -948,12 +984,14 @@ const Checkout = () => {
           Adicionar mais produtos
         </Link>
       </div>
-      <div className="mb-8 rounded-2xl border border-gray-100 bg-white px-4 py-5 shadow-sm sm:px-8">
-        <CheckoutStepper
-          currentStep={checkoutStep}
-          onStepChange={handleStepChange}
-        />
-      </div>
+      {paymentConfigured && (
+        <div className="mb-8 rounded-2xl border border-gray-100 bg-white px-4 py-5 shadow-sm sm:px-8">
+          <CheckoutStepper
+            currentStep={checkoutStep}
+            onStepChange={handleStepChange}
+          />
+        </div>
+      )}
       {checkoutStep === 1 && (
         <>
           <CheckoutStepHeading
@@ -1214,21 +1252,27 @@ const Checkout = () => {
       )}
       {checkoutStep === 2 && (
         <CheckoutStepHeading
-          step="Etapa 2 de 3"
+          step={isWhatsAppOnly ? "Etapa 1 de 2" : "Etapa 2 de 3"}
           title={
             deliverySubstep === "address" && requiresDeliveryAddress
               ? "Para onde enviaremos o pedido?"
-              : "Informe seu CEP e escolha o tipo de entrega"
+              : canPickup
+                ? "Como quer receber o pedido?"
+                : "Informe seu CEP e escolha o tipo de entrega"
           }
           description={
             deliverySubstep === "address" && requiresDeliveryAddress
               ? "Confira onde o pedido será recebido."
-              : "Vamos consultar as opções de entrega e retirada disponíveis para sua região."
+              : canPickup
+                ? canShip
+                  ? "Para retirar, basta escolher a loja. Para receber em casa, consulte seu CEP."
+                  : "Confira o endereço de retirada na loja."
+                : "Vamos consultar as opções de entrega disponíveis para sua região."
           }
           className="my-4 px-1"
         />
       )}
-      {!customer && checkoutStep === 2 && showShippingMethodStep && (
+      {canShip && !customer && checkoutStep === 2 && showShippingMethodStep && (
         <CheckoutStepCard>
           <div className="max-w-xl">
             <h2 className="font-semibold text-gray-950">Destino de envio</h2>
@@ -1242,7 +1286,15 @@ const Checkout = () => {
                 value={formatCep(guestAddress.zip)}
                 onChange={(event) => {
                   const zip = event.target.value.replace(/\D/g, "").slice(0, 8);
-                  setGuestAddress((current) => ({ ...current, zip }));
+                  setGuestAddress({
+                    zip,
+                    street: "",
+                    number: "",
+                    district: "",
+                    city: "",
+                    state: "",
+                    reference: "",
+                  });
                   setVerifiedShippingZip("");
                 }}
                 className="min-h-12 rounded-lg border border-gray-300 px-3 text-base font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
@@ -1312,36 +1364,39 @@ const Checkout = () => {
             : "hidden"
         }
       >
-        {customer && !customerProfileLoading && !customerProfileError && (
-          <section className="mb-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xs font-medium text-gray-500">
-                  CEP do seu endereço salvo
-                </h2>
-                <p className="mt-1 font-semibold text-gray-900">
-                  {formatCep(address?.zip) || "CEP não informado"}
-                </p>
-                {shippingZipLookup && (
-                  <p className="mt-1 text-xs text-gray-500" role="status">
-                    Validando CEP…
+        {canShip &&
+          customer &&
+          !customerProfileLoading &&
+          !customerProfileError && (
+            <section className="mb-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xs font-medium text-gray-500">
+                    CEP do seu endereço salvo
+                  </h2>
+                  <p className="mt-1 font-semibold text-gray-900">
+                    {formatCep(address?.zip) || "CEP não informado"}
                   </p>
-                )}
-                {shippingZipLookupError && (
-                  <p className="mt-1 text-xs text-amber-700" role="alert">
-                    {shippingZipLookupError}
-                  </p>
-                )}
+                  {shippingZipLookup && (
+                    <p className="mt-1 text-xs text-gray-500" role="status">
+                      Validando CEP…
+                    </p>
+                  )}
+                  {shippingZipLookupError && (
+                    <p className="mt-1 text-xs text-amber-700" role="alert">
+                      {shippingZipLookupError}
+                    </p>
+                  )}
+                </div>
+                <Link
+                  href={`/account?redirect=${encodeURIComponent("/checkout?step=2")}`}
+                  className="inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 transition hover:border-gray-500"
+                >
+                  Alterar CEP no perfil
+                </Link>
               </div>
-              <Link
-                href={`/account?redirect=${encodeURIComponent("/checkout?step=2")}`}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 transition hover:border-gray-500"
-              >
-                Alterar CEP no perfil
-              </Link>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
         {!customerProfileLoading &&
           !customerProfileError &&
           (cartCount === 0 || shippingOptions.length === 0) && (
@@ -1388,7 +1443,9 @@ const Checkout = () => {
           )}
         <div
           className={
-            checkoutStep === 2 && showShippingMethodStep && hasValidShippingZip
+            checkoutStep === 2 &&
+            showShippingMethodStep &&
+            (canPickup || hasValidShippingZip)
               ? ""
               : "hidden"
           }
@@ -1433,7 +1490,11 @@ const Checkout = () => {
                             </span>
                           ) : option.method === "local_delivery" &&
                             !deliveryQuote?.available ? (
-                            "Consultar CEP"
+                            deliveryQuote?.available === false ? (
+                              "Indisponível"
+                            ) : (
+                              "Consultar CEP"
+                            )
                           ) : option.fee > 0 ? (
                             formatCurrency(option.fee)
                           ) : (
@@ -1567,7 +1628,9 @@ const Checkout = () => {
                   onClick={() =>
                     deliverySubstep === "address"
                       ? setDeliverySubstep("method")
-                      : handleStepChange(1)
+                      : isWhatsAppOnly
+                        ? router.push("/cart")
+                        : handleStepChange(1)
                   }
                   className="inline-flex min-h-10 self-center items-center gap-2 text-sm font-medium text-gray-600 transition hover:text-gray-950 focus-visible:underline sm:self-start"
                 >
@@ -1575,7 +1638,9 @@ const Checkout = () => {
                   <span className="sm:hidden">
                     {deliverySubstep === "address"
                       ? "Voltar às opções de entrega"
-                      : "Voltar para contato"}
+                      : isWhatsAppOnly
+                        ? "Voltar ao carrinho"
+                        : "Voltar para contato"}
                   </span>
                   <span className="hidden sm:inline">Voltar</span>
                 </button>
@@ -1594,19 +1659,25 @@ const Checkout = () => {
                 >
                   {requiresDeliveryAddress
                     ? "Continuar para endereço"
-                    : "Continuar para pagamento"}
+                    : isWhatsAppOnly
+                      ? "Revisar pedido"
+                      : "Continuar para pagamento"}
                   <FiChevronRight className="ml-2" />
                 </button>
               </div>
-              {!canContinueFromShippingMethod && hasValidShippingZip && (
-                <p className="text-sm text-amber-700" role="status">
-                  {selectedDeliveryBlocked && quoteLoading
-                    ? "Calculando a entrega…"
-                    : !hasValidSelectedShipping
-                      ? "Esta opção está indisponível no momento."
-                      : "Aguarde a cotação de frete para continuar."}
-                </p>
-              )}
+              {!canContinueFromShippingMethod &&
+                hasValidShippingZip &&
+                !(
+                  selectedDeliveryBlocked && deliveryQuote?.available === false
+                ) && (
+                  <p className="text-sm text-amber-700" role="status">
+                    {selectedDeliveryBlocked && quoteLoading
+                      ? "Calculando a entrega…"
+                      : !hasValidSelectedShipping
+                        ? "Esta opção está indisponível no momento."
+                        : "Aguarde a cotação de frete para continuar."}
+                  </p>
+                )}
             </div>
           </div>
         </div>
@@ -1617,9 +1688,7 @@ const Checkout = () => {
           <CheckoutStepCard>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
-                <h3 className="text-lg font-semibold text-gray-950">
-                  Entrega
-                </h3>
+                <h3 className="text-lg font-semibold text-gray-950">Entrega</h3>
                 {customer && (
                   <Link
                     href={`/account?redirect=${encodeURIComponent("/checkout?step=2&substep=address")}`}
@@ -1790,7 +1859,10 @@ const Checkout = () => {
                   disabled={!canProceedWithSelectedShipping}
                   className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:w-auto"
                 >
-                  Continuar para pagamento <FiChevronRight className="ml-2" />
+                  {isWhatsAppOnly
+                    ? "Revisar pedido"
+                    : "Continuar para pagamento"}{" "}
+                  <FiChevronRight className="ml-2" />
                 </button>
               }
             />
@@ -1814,50 +1886,58 @@ const Checkout = () => {
         <div className="my-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex flex-col gap-4">
             <CheckoutStepHeading
-              step="Etapa 3 de 3"
-              title="Revise seus dados"
-              description="Confira o contato e a entrega antes de finalizar o pedido."
+              step={isWhatsAppOnly ? "Etapa 2 de 2" : "Etapa 3 de 3"}
+              title={isWhatsAppOnly ? "Revise seu pedido" : "Revise seus dados"}
+              description={
+                isWhatsAppOnly
+                  ? "Confira os itens e a forma de recebimento antes de abrir o WhatsApp."
+                  : "Confira o contato e a entrega antes de finalizar o pedido."
+              }
               className="my-4 px-1"
             />
-            <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="text-lg font-semibold text-gray-950">Contato</h3>
-                <button
-                  type="button"
-                  onClick={() => handleStepChange(1)}
-                  aria-label="Editar contato"
-                  className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
-                >
-                  Editar
-                </button>
-              </div>
-              <dl className="mt-3 grid gap-x-6 gap-y-3 border-t border-gray-100 pt-3 text-sm sm:grid-cols-2">
-                <div className="min-w-0">
-                  <dt className="text-xs text-gray-500">Nome</dt>
-                  <dd className="mt-0.5 break-words font-medium text-gray-900">
-                    {customer ? fullCustomer.name : guestContact.name}
-                  </dd>
+            {paymentConfigured && (
+              <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+                <div className="flex items-center justify-between gap-4">
+                  <h3 className="text-lg font-semibold text-gray-950">
+                    Contato
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => handleStepChange(1)}
+                    aria-label="Editar contato"
+                    className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
+                  >
+                    Editar
+                  </button>
                 </div>
-                <div className="min-w-0">
-                  <dt className="text-xs text-gray-500">E-mail</dt>
-                  <dd className="mt-0.5 break-all font-medium text-gray-900">
-                    {customer ? fullCustomer.email : guestContact.email}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-gray-500">Celular</dt>
-                  <dd className="mt-0.5 font-medium text-gray-900">
-                    {customer ? fullCustomer.phone : guestContact.phone}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-gray-500">CPF</dt>
-                  <dd className="mt-0.5 font-medium text-gray-900">
-                    {maskCpf(customer ? fullCustomer.cpf : guestContact.cpf)}
-                  </dd>
-                </div>
-              </dl>
-            </section>
+                <dl className="mt-3 grid gap-x-6 gap-y-3 border-t border-gray-100 pt-3 text-sm sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <dt className="text-xs text-gray-500">Nome</dt>
+                    <dd className="mt-0.5 break-words font-medium text-gray-900">
+                      {customer ? fullCustomer.name : guestContact.name}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-gray-500">E-mail</dt>
+                    <dd className="mt-0.5 break-all font-medium text-gray-900">
+                      {customer ? fullCustomer.email : guestContact.email}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">Celular</dt>
+                    <dd className="mt-0.5 font-medium text-gray-900">
+                      {customer ? fullCustomer.phone : guestContact.phone}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-gray-500">CPF</dt>
+                    <dd className="mt-0.5 font-medium text-gray-900">
+                      {maskCpf(customer ? fullCustomer.cpf : guestContact.cpf)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
             <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center justify-between gap-4">
                 <h3 className="text-lg font-semibold text-gray-950">Entrega</h3>
@@ -1908,13 +1988,7 @@ const Checkout = () => {
               <div className="border-b border-gray-100 pb-3">
                 <ul className="mt-2 divide-y divide-gray-100">
                   {Object.entries(cartDetails).map(([cartKey, product]) => {
-                    const unitPrice =
-                      Number.parseFloat(
-                        String(product.price).replace(/[.,]/g, ""),
-                      ) || 0;
-                    const lineTotal = Math.round(
-                      unitPrice * product.quantity * (1 - product.promo / 100),
-                    );
+                    const lineTotal = linePrice(product);
                     const variationLabel = product.variationLabel?.trim();
                     const productName =
                       variationLabel &&
@@ -1963,7 +2037,7 @@ const Checkout = () => {
             <p className="mt-3 text-sm text-gray-500">
               {paymentConfigured
                 ? "Você será direcionado para o ambiente seguro do Mercado Pago."
-                : "A loja receberá seu pedido pelo WhatsApp e combinará a confirmação com você."}
+                : "Envie a mensagem no WhatsApp para confirmar a disponibilidade e combinar o pagamento com a loja."}
             </p>
             <div className="mt-4 border-t border-gray-200 pt-4">
               {paymentConfigured && canProceedWithSelectedShipping ? (
@@ -2026,9 +2100,7 @@ const Checkout = () => {
                     if (!canProceedWithSelectedShipping || !whatsapp)
                       event.preventDefault();
                   }}
-                  aria-disabled={
-                    !canProceedWithSelectedShipping || !whatsapp
-                  }
+                  aria-disabled={!canProceedWithSelectedShipping || !whatsapp}
                   tabIndex={
                     !canProceedWithSelectedShipping || !whatsapp
                       ? -1
@@ -2036,7 +2108,7 @@ const Checkout = () => {
                   }
                   className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-whatsapp px-5 py-3 font-semibold text-white sm:w-auto ${!canProceedWithSelectedShipping || !whatsapp ? "cursor-not-allowed opacity-50" : ""}`}
                 >
-                  Finalizar pelo WhatsApp <FiChevronRight className="text-lg" />
+                  Abrir WhatsApp <FiChevronRight className="text-lg" />
                 </a>
               ) : (
                 <button

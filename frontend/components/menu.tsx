@@ -191,6 +191,7 @@ const getContrastingColor = (hexColor: string) => {
 export default function Menu() {
   const { updateCategory } = usePagination();
   const { cartCount } = useShoppingCart();
+  const [failedLogo, setFailedLogo] = useState<string>();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [openDesktopCategoryId, setOpenDesktopCategoryId] = useState<
     number | null
@@ -406,18 +407,20 @@ export default function Menu() {
         <div className="absolute content-center align-center left-1/2 top-0 z-50 flex h-16 w-[10rem] -translate-x-1/2 justify-center md:relative md:left-1/3 md:h-[5rem] md:w-1/3 md:translate-x-0 md:self-start">
           <Link
             href={{ pathname: "/" }}
+            aria-label={`Página inicial de ${storeInfo.name}`}
             className="relative h-full w-full overflow-hidden md:h-[5rem] md:w-[9rem] content-center align-center"
             onClick={() => {
               updateCategory("");
             }}
           >
-            {storeInfo.logoUrl ? (
+            {storeInfo.logoUrl && failedLogo !== storeInfo.logoUrl ? (
               <Image
                 src={
                   storeInfo.logoUrl.match(/^https?:\/\//i)
                     ? storeInfo.logoUrl
                     : "/" + storeInfo.logoUrl + ".png"
                 }
+                onError={() => setFailedLogo(storeInfo.logoUrl)}
                 alt={`Página inicial de ${storeInfo.name}`}
                 fill
                 className="object-contain w-full"
