@@ -67,49 +67,80 @@ export default function App({ Component, pageProps }: AppProps) {
   if (!storeInfo && !isNotFoundPage) {
     const loading = status === "loading";
     const missing = status === "missing";
+    const store = pageProps.storeMetadata;
+    const product = router.pathname === "/details/[id]" && pageProps.id;
+    const title = store
+      ? `${product ? pageProps.name : store.name} | ${product ? store.name : "Loja online"}`
+      : "Loja online";
+    const description = product
+      ? String(pageProps.description || pageProps.name).slice(0, 150)
+      : `Conheça a ${store?.name}, veja produtos, novidades e formas de comprar online.`;
+    const canonical = store
+      ? `https://${store.domain}/${product ? "details/" + pageProps.id : ""}`
+      : null;
     return (
-      <main className="grid min-h-screen place-items-center bg-stone-50 p-6">
-        <section className="max-w-md text-center" role="status">
-          <h1 className="text-2xl font-semibold text-stone-900">
-            {loading
-              ? "Abrindo a loja…"
-              : missing
-                ? "Loja não encontrada"
-                : "Não foi possível abrir a loja"}
-          </h1>
-          {loading && slowStart && (
-            <p className="my-4 text-stone-600">
-              A loja está demorando um pouco para abrir. Você pode aguardar aqui
-              sem atualizar a página.
-            </p>
-          )}
-          {!loading && (
+      <>
+        <Head>
+          <title>{title}</title>
+          {canonical && (
             <>
-              <p className="my-4 text-stone-600">
-                {missing
-                  ? "Confira o endereço ou peça um novo link para quem enviou."
-                  : "Confira sua conexão e tente de novo em instantes."}
-              </p>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="rounded-xl bg-stone-900 px-6 py-3 text-white"
-              >
-                Tentar novamente
-              </button>
+              <meta name="description" content={description} />
+              <link rel="canonical" href={canonical} />
+              <meta
+                property="og:type"
+                content={product ? "product" : "website"}
+              />
+              <meta property="og:title" content={title} />
+              <meta property="og:description" content={description} />
+              <meta property="og:url" content={canonical} />
             </>
           )}
-        </section>
-      </main>
+        </Head>
+        <main className="grid min-h-screen place-items-center bg-stone-50 p-6">
+          <section className="max-w-md text-center" role="status">
+            <h1 className="text-2xl font-semibold text-stone-900">
+              {loading
+                ? "Abrindo a loja…"
+                : missing
+                  ? "Loja não encontrada"
+                  : "Não foi possível abrir a loja"}
+            </h1>
+            {loading && slowStart && (
+              <p className="my-4 text-stone-600">
+                A loja está demorando um pouco para abrir. Você pode aguardar
+                aqui sem atualizar a página.
+              </p>
+            )}
+            {!loading && (
+              <>
+                <p className="my-4 text-stone-600">
+                  {missing
+                    ? "Confira o endereço ou peça um novo link para quem enviou."
+                    : "Confira sua conexão e tente de novo em instantes."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="rounded-xl bg-stone-900 px-6 py-3 text-white"
+                >
+                  Tentar novamente
+                </button>
+              </>
+            )}
+          </section>
+        </main>
+      </>
     );
   }
   const isProductPage = router.pathname === "/details/[id]";
   return (
     <>
       <Head>
+        {isNotFoundPage && <title>Página não encontrada | Loja online</title>}
+        {isNotFoundPage && <meta name="robots" content="noindex,follow" />}
         {!isNotFoundPage && storeInfo && !isProductPage ? (
           <>
-            <title>{storeInfo.name} | Loja online</title>
+            <title>{`${storeInfo.name} | Loja online`}</title>
             <meta
               name="description"
               content={`Conheça a ${storeInfo.name}, veja produtos, novidades e formas de comprar online.`}

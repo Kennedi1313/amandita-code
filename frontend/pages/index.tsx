@@ -1,3 +1,5 @@
+import type { GetServerSideProps } from "next";
+import { getStoreMetadata, requestStoreDomain } from "@/lib/storeMetadata";
 import Item from "../components/item";
 import Image from "next/image";
 import useEmblaCarousel from "embla-carousel-react";
@@ -143,7 +145,7 @@ export default function Home({ products, itemsCount }: HomeProps) {
       ? [{
           icon: FiGift,
           title: "Frete grátis na entrega local",
-          detail: `Em compras acima de ${formatCurrency(freeShippingMinAmount)}.`,
+          detail: `Em compras a partir de ${formatCurrency(freeShippingMinAmount)}, na área atendida.`,
         }]
       : []),
     ...(canDeliverLocally || canShipWithMelhorEnvio
@@ -351,10 +353,7 @@ const getBannerSource = (asset: string) => {
   return `/${normalized}.png`;
 };
 
-export const getStaticProps = async () => {
-  try {
-    return { props: { products: [], itemsCount: 0 } };
-  } catch (error) {
-    return { props: { products: [], itemsCount: 0 } };
-  }
+export const getServerSideProps: GetServerSideProps = async ({ req }) => {
+  const storeMetadata = await getStoreMetadata(requestStoreDomain(req));
+  return { props: { products: [], itemsCount: 0, storeMetadata } };
 };

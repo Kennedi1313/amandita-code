@@ -23,11 +23,6 @@ const TotalPrice: React.FC<PriceProps> = ({ price, fullPrice }) => {
           <span>{formatCurrency(price)}</span>
         )}
       </div>
-      {price >= 10000 && (
-        <span className="text-xs font-thin text-gray-700">
-          em até 3x sem juros
-        </span>
-      )}
     </div>
   );
 };

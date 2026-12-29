@@ -1,3 +1,5 @@
+import type { GetServerSideProps } from "next";
+import { getStoreMetadata, requestStoreDomain } from "@/lib/storeMetadata";
 import { PhotoPlaceholder } from "@/components/productPhoto";
 import { whatsappNumber as normalizeWhatsapp } from "@/lib/whatsapp";
 import { useEffect, useRef, useState } from "react";
@@ -355,9 +357,7 @@ export default function Details(props: Product) {
   ) : (
     <>
       <Head>
-        <title>
-          {props.name} | {storeInfo.name}
-        </title>
+        <title>{`${props.name} | ${storeInfo.name}`}</title>
         <meta
           name="description"
           content={`${props.name}: ${String(props.description || "Confira detalhes e compre online.").slice(0, 150)}`}
@@ -861,14 +861,17 @@ export default function Details(props: Product) {
   );
 }
 
-export async function getServerSideProps({ params, req }: any) {
+export const getServerSideProps: GetServerSideProps = async ({ params, req }) => {
+  const domain = requestStoreDomain(req);
+  const id = Number(params?.id);
+  if (!domain || !Number.isSafeInteger(id) || id <= 0) return { notFound: true };
   try {
-    const host = String(req?.headers?.["x-mostra-host"] || req?.headers?.host || "")
-      .split(":")[0]
-      .toLowerCase();
-    const data = await getProductsByIdForDomain(params.id, host);
-    return { props: data };
-  } catch (error) {
+    const [data, storeMetadata] = await Promise.all([
+      getProductsByIdForDomain(id, domain),
+      getStoreMetadata(domain),
+    ]);
+    return { props: { ...data, storeMetadata } };
+  } catch {
     return { notFound: true };
   }
-}
+};

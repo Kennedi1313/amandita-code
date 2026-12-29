@@ -70,7 +70,7 @@ public interface ProductRepository extends JpaRepository<Product, Integer> {
     @Query(value = "INSERT INTO product_images (image_id, product_id) VALUES (?1, ?2)", nativeQuery = true)
     void addProductImage(String imageId, Integer productId);
 
-    @Query("SELECT pi.imageId FROM ProductImage pi WHERE pi.product.id = :productId")
+    @Query("SELECT pi.imageId FROM ProductImage pi WHERE pi.product.id = :productId ORDER BY pi.id")
     List<String> findImageIdsByProductId(@Param("productId") Integer productId);
 
     @Modifying

@@ -278,17 +278,21 @@ function App() {
     }));
     setStatus({ type: "idle", message: "" });
     trackAnalytics("google_sign_in_completed");
-    if (isLoginRoute) {
-      setStep("store");
-      return;
-    }
     setStep("store");
-  }, [isLoginRoute]);
+  }, []);
 
   const createStore = async (event) => {
     event.preventDefault();
     if (!store.storeName.trim()) {
       setStatus({ type: "error", message: "Digite o nome da sua loja." });
+      return;
+    }
+    if (["api", "admin", "www", "painel", "portal", "app", "boram"].includes(normalizedSubdomain)) {
+      setStatus({ type: "error", message: "Este endereço é reservado. Experimente acrescentar o nome da sua cidade." });
+      return;
+    }
+    if (store.whatsapp.trim() && !/^(55)?[1-9]\d{9,10}$/.test(store.whatsapp.replace(/\D/g, ""))) {
+      setStatus({ type: "error", message: "Confira o WhatsApp com DDD ou deixe o campo vazio para preencher depois." });
       return;
     }
     if (normalizedSubdomain.length > 63) {
@@ -699,7 +703,8 @@ function LoginScreen({ onCredential, step, store, updateStore, onSubmit, status,
             <p>Entre com a conta Google que você quer usar para cuidar da loja. Depois, confirme o nome e o link da vitrine.</p>
           </div>
           <GoogleButton onCredential={onCredential} />
-          <div className="login-divider"><span>Rápido e seguro</span></div>
+          <div className="login-divider"><span>Já tem uma loja?</span></div>
+          <a className="login-back" href={ADMIN_URL}>Entrar no painel da loja</a>
           <p className="login-note">Ao continuar, você concorda com os termos de uso e a política de privacidade da KIZI.</p>
           <a className="login-back" href="/">Voltar para a página inicial</a>
           </>
@@ -722,6 +727,9 @@ function LoginScreen({ onCredential, step, store, updateStore, onSubmit, status,
               <label htmlFor="signup-store-whatsapp">WhatsApp para contato <span className="optional-label">opcional</span>
                 <input id="signup-store-whatsapp" name="whatsapp" value={store.whatsapp} onChange={updateStore} placeholder="(85) 99999-9999" type="tel" inputMode="tel" autoComplete="tel" />
               </label>
+              <p className="login-note">
+                No plano grátis, os pedidos chegam pelo WhatsApp. Você pode configurar o número no painel antes de vender.
+              </p>
               <div className="domain-preview"><span>Endereço da sua loja</span><strong>{previewDomain}</strong></div>
               {status.message && <p className={`form-status ${status.type}`} role={status.type === "error" ? "alert" : "status"}>{status.message}</p>}
               <button className="button button-primary submit-button" type="submit" disabled={status.type === "loading"}>
@@ -803,7 +811,7 @@ function ProductMockup() {
       <div className="mockup-window">
         <div className="browser-bar">
           <div className="browser-dots" aria-hidden="true"><i /><i /><i /></div>
-          <span className="browser-address">painel.kizi.com.br</span>
+          <span className="browser-address">{new URL(ADMIN_URL, window.location.origin).host}</span>
           <span className="preview-status"><i /> Dados ilustrativos</span>
         </div>
         <div className="mockup-app">
@@ -908,19 +916,33 @@ const GoogleButton = ({ onCredential }) => {
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || document.querySelector("#google-identity-script")) {
+    if (!GOOGLE_CLIENT_ID || window.google?.accounts?.id) {
       setScriptReady(Boolean(window.google));
       return;
     }
 
-    const script = document.createElement("script");
+    const existing = document.querySelector("#google-identity-script");
+    const script = existing || document.createElement("script");
     script.id = "google-identity-script";
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
-    script.onload = () => setScriptReady(true);
-    script.onerror = () => setLoadFailed(true);
-    document.body.appendChild(script);
+    const ready = () => {
+      setLoadFailed(false);
+      setScriptReady(true);
+    };
+    const failed = () => setLoadFailed(true);
+    script.addEventListener("load", ready);
+    script.addEventListener("error", failed);
+    const timer = window.setTimeout(() => {
+      if (!window.google?.accounts?.id) failed();
+    }, 15000);
+    if (!existing) document.body.appendChild(script);
+    return () => {
+      window.clearTimeout(timer);
+      script.removeEventListener("load", ready);
+      script.removeEventListener("error", failed);
+    };
   }, []);
 
   useEffect(() => {

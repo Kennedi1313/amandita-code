@@ -9,7 +9,6 @@ export const formatCurrency = (
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency,
-    minimumIntegerDigits: 2,
   }).format((promo > 0 ? amount * (1 - promo / 100) : amount) / 100 / parcelas);
 };
 

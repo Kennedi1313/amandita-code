@@ -1,3 +1,4 @@
+import { PHOTO_TYPES, photoErrorMessage, preparePhoto } from "./services/photos.js";
 import useApiImage from "./hooks/useApiImage";
 import { useEffect, useState } from "react";
 import {
@@ -151,16 +152,20 @@ const Profile = () => {
 
   const handleImageChange = async (event) => {
     const file = event.target.files?.[0];
-    if (!file || !profile.id) return;
+    event.target.value = "";
+    if (!file || !profile.id || uploading) return;
     setUploading(true);
     try {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", await preparePhoto(file));
       await uploadCustomerProfilePicture(profile.id, formData);
       successNotification("Foto atualizada", "Sua nova foto já está no perfil.");
       setPhotoRevision((value) => value + 1);
     } catch (error) {
-      errorNotification("Não foi possível atualizar a foto", "Tente novamente.");
+      errorNotification(
+        "Não foi possível atualizar a foto",
+        photoErrorMessage(error, "Confira a conexão e tente novamente."),
+      );
     } finally {
       setUploading(false);
     }
@@ -211,10 +216,10 @@ const Profile = () => {
                   size="xl"
                   bg="brand.600"
                 />
-                <Button as="label" htmlFor="profile-image" position="absolute" bottom="0" right="0" size="sm" borderRadius="full" p={0} minW="36px" aria-label="Alterar foto" cursor="pointer">
+                <Button as="label" isLoading={uploading} htmlFor="profile-image" position="absolute" bottom="0" right="0" size="sm" borderRadius="full" p={0} minW="36px" aria-label="Alterar foto" cursor="pointer">
                   <FiCamera />
                 </Button>
-                <Input id="profile-image" type="file" accept="image/*" display="none" onChange={handleImageChange} disabled={uploading} />
+                <Input id="profile-image" type="file" accept={PHOTO_TYPES} display="none" onChange={handleImageChange} disabled={uploading} />
               </Box>
               <Box>
                 <Text fontSize="sm" textTransform="uppercase" letterSpacing="wider" color="gray.500">Perfil do administrador</Text>

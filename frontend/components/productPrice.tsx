@@ -1,4 +1,5 @@
 import React from "react";
+import { linePrice, priceToCents } from "@/lib/cartPrices";
 import { formatCurrency } from "@/lib/utils";
 
 interface PriceProps {
@@ -7,9 +8,9 @@ interface PriceProps {
 }
 
 const ProductPrice: React.FC<PriceProps> = ({ price, promo }) => {
-  const centsPrice = parseFloat(price.replace(".", "").replace(",", ""));
+  const centsPrice = priceToCents(price);
   const hasPromo = promo > 0;
-  const finalPrice = centsPrice * (1 - promo / 100);
+  const finalPrice = linePrice({ price, promo, quantity: 1 });
 
   return (
     <div className="flex flex-col">

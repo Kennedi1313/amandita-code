@@ -30,6 +30,7 @@ import { FiEdit, FiPackage, FiPause, FiPlay, FiTrash2 } from "react-icons/fi";
 
 export default function CardWithImage({
   id,
+  profileImageId,
   name,
   originalPrice,
   price,
@@ -61,11 +62,12 @@ export default function CardWithImage({
       );
       await fetchProducts();
     } catch (err) {
+      const limitReached = !published && err.response?.status === 409;
       errorNotification(
-        err.code || "Erro",
-        err.response?.data?.message ||
-          (typeof err.response?.data === "string" ? err.response.data : null) ||
-          "Não foi possível alterar a publicação do produto.",
+        limitReached ? "Limite de produtos publicados" : "Publicação não confirmada",
+        limitReached
+          ? "O plano Grátis permite 10 produtos na vitrine. Pause um deles ou escolha o plano Completo."
+          : "Confira a lista de produtos antes de tentar novamente.",
       );
     } finally {
       setPublicationUpdating(false);
@@ -86,6 +88,7 @@ export default function CardWithImage({
     >
       <ImageSection
         id={id}
+        profileImageId={profileImageId}
         category={category}
         quantity={quantity}
         promo={promo}
@@ -129,7 +132,15 @@ export default function CardWithImage({
   );
 }
 
-const ImageSection = ({ id, category, quantity, promo, variations, published }) => {
+const ImageSection = ({
+  id,
+  profileImageId,
+  category,
+  quantity,
+  promo,
+  variations,
+  published,
+}) => {
   const totalQuantity =
     variations && variations.length > 0
       ? variations.reduce((acc, variation) => acc + Number(variation.quantity || 0), 0)
@@ -142,8 +153,8 @@ const ImageSection = ({ id, category, quantity, promo, variations, published }) 
         aspectRatio={1}
         maxH="210px"
         objectFit="cover"
-        src={productsPictureUrl(id)}
-        alt={`${id} image`}
+        src={profileImageId ? productsPictureUrl(id, profileImageId) : undefined}
+        alt="Capa do produto"
       />
 
       <Tag

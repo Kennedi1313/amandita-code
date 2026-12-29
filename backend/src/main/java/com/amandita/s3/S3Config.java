@@ -1,5 +1,7 @@
 package com.amandita.s3;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,6 +12,7 @@ import software.amazon.awssdk.services.s3.S3Configuration;
 import java.net.URI;
 
 @Configuration
+@ConditionalOnProperty(name = "media.storage", havingValue = "s3", matchIfMissing = true)
 public class S3Config {
 
     @Bean

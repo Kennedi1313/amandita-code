@@ -24,7 +24,7 @@ import {
 } from "react-icons/fi";
 import TotalPrice from "@/components/TotalPrice";
 import useStoreInfo from "@/hooks/use-store-info";
-import { formatCurrency, formatSimpleCurrency } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import { SiMercadopago } from "react-icons/si";
 import Spinner from "@/components/spinner";
 import {
@@ -489,6 +489,7 @@ const Checkout = () => {
       quantity: product.quantity,
     }));
     let active = true;
+    setMelhorEnvioQuotes([]);
     setMelhorEnvioQuoteError("");
     setMelhorEnvioQuoteLoading(true);
     getMelhorEnvioQuote({
@@ -520,7 +521,7 @@ const Checkout = () => {
           );
           setMelhorEnvioQuoteError(
             dimensionLimitReached
-              ? "As dimensões cadastradas para um produto ultrapassam o limite das transportadoras. Confira as dimensões no cadastro do produto ou escolha outra forma de entrega."
+              ? "Um dos itens é grande demais para esse envio. Escolha outra opção ou fale com a loja."
               : providerErrors.length > 0
                 ? providerErrors.join(" ")
                 : "Nenhuma opção do Melhor Envio atende este CEP e os produtos do carrinho.",
@@ -837,7 +838,7 @@ const Checkout = () => {
         shippingOptions.length === 0
           ? "A loja ainda não configurou formas de envio."
           : cartCount === 0
-            ? "Seu carrinho esta vazio."
+            ? "Seu carrinho está vazio."
             : requiresDeliveryAddress && !hasValidDeliveryQuote
               ? quoteLoading
                 ? "Aguarde o cálculo do frete."
@@ -856,14 +857,16 @@ const Checkout = () => {
       const checkoutRequest = buildCheckoutRequest();
       const response = await createMercadoPagoCheckout(checkoutRequest);
       if (!response.data.checkoutUrl)
-        throw new Error("O provedor não retornou o link de pagamento.");
+        throw new Error(
+          "O Mercado Pago não enviou o link de pagamento. Tente novamente.",
+        );
       rememberCheckoutCart(response.data.saleId, cartDetails);
       window.location.href = response.data.checkoutUrl;
     } catch (error: any) {
       const errorMessage =
         error.response?.data?.message ||
         (typeof error.response?.data === "string" ? error.response.data : "") ||
-        "Não foi possível iniciar o checkout Mercado Pago.";
+        "Não foi possível abrir o Mercado Pago. Tente novamente.";
       toast.error(errorMessage);
     } finally {
       setLoading(false);
@@ -876,8 +879,16 @@ const Checkout = () => {
 
   const handleGuestContactSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!guestContact.name.trim()) {
+      setGuestContactError("Informe seu nome.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestContact.email.trim())) {
+      setGuestContactError("Confira o e-mail informado.");
+      return;
+    }
     if (!isValidCpf(guestContact.cpf)) {
-      setGuestContactError("Confira o CPF informado.");
+      setGuestContactError("Confira os 11 números do CPF.");
       return;
     }
     const phoneLength = guestContact.phone.replace(/\D/g, "").length;
@@ -1187,11 +1198,12 @@ const Checkout = () => {
                     autoComplete="off"
                     required
                     maxLength={14}
+                    placeholder="Somente números"
                     value={guestContact.cpf}
                     onChange={(event) => {
                       setGuestContact({
                         ...guestContact,
-                        cpf: event.target.value,
+                        cpf: event.target.value.replace(/\D/g, "").slice(0, 11),
                       });
                       setGuestContactError("");
                     }}
@@ -1205,7 +1217,8 @@ const Checkout = () => {
                     id="checkout-cpf-help"
                     className="text-xs font-normal text-gray-500"
                   >
-                    Usado para identificar a compra e processar o pagamento.
+                    O CPF é necessário para o pagamento online. Informe os 11
+                    números.
                   </span>
                 </label>
                 {guestContactError && (
@@ -1265,7 +1278,7 @@ const Checkout = () => {
               ? "Confira onde o pedido será recebido."
               : canPickup
                 ? canShip
-                  ? "Para retirar, basta escolher a loja. Para receber em casa, consulte seu CEP."
+                  ? "Retire na loja ou informe seu CEP para consultar a entrega em casa."
                   : "Confira o endereço de retirada na loja."
                 : "Vamos consultar as opções de entrega disponíveis para sua região."
           }
@@ -1286,6 +1299,7 @@ const Checkout = () => {
                 value={formatCep(guestAddress.zip)}
                 onChange={(event) => {
                   const zip = event.target.value.replace(/\D/g, "").slice(0, 8);
+                  if (zip === currentShippingZip) return;
                   setGuestAddress({
                     zip,
                     street: "",
@@ -1307,7 +1321,9 @@ const Checkout = () => {
                 id="delivery-zip-help"
                 className="text-xs font-normal text-gray-500"
               >
-                Digite os 8 números do CEP.
+                {canPickup
+                  ? "Só é necessário para receber em casa."
+                  : "Digite os 8 números do CEP."}
               </span>
               <span
                 id="delivery-zip-status"
@@ -1321,7 +1337,7 @@ const Checkout = () => {
                 ) : shippingZipLookupError ? (
                   shippingZipLookupError
                 ) : hasValidShippingZip ? (
-                  "CEP confirmado. Escolha uma opção abaixo."
+                  "CEP confirmado."
                 ) : (
                   ""
                 )}
@@ -1399,45 +1415,24 @@ const Checkout = () => {
           )}
         {!customerProfileLoading &&
           !customerProfileError &&
-          (cartCount === 0 || shippingOptions.length === 0) && (
-            <div className="mb-2 rounded-xl border border-yellow-200 bg-yellow-50 p-4 text-yellow-900">
-              <div className="flex items-start gap-3">
-                <FiAlertCircle className="mt-1 text-xl shrink-0" />
-                <div>
-                  <p className="font-semibold">
-                    {customerProfileLoading
-                      ? "Carregando seus dados para a compra"
-                      : customerProfileError
-                        ? "Não foi possível carregar seu cadastro"
-                        : shippingOptions.length === 0
-                          ? "A loja ainda não configurou formas de envio"
-                          : cartCount === 0
-                            ? "Adicione produtos para seguir para o pagamento"
-                            : "Complete seus dados para finalizar o pedido"}
-                  </p>
-                  {customerProfileLoading ? (
-                    <p className="mt-1 text-sm" role="status">
-                      Estamos buscando seus dados salvos. O checkout será
-                      liberado assim que terminar.
-                    </p>
-                  ) : customerProfileError ? (
-                    <button
-                      type="button"
-                      onClick={fetchCustomers}
-                      className="mt-3 inline-flex rounded-lg bg-gray-950 px-4 py-2 text-sm font-semibold text-white"
-                    >
-                      Tentar novamente
-                    </button>
-                  ) : cartCount === 0 ? (
-                    <p className="mt-1 text-sm">
-                      Escolha ao menos um produto antes de fechar o pedido.
-                    </p>
-                  ) : shippingOptions.length === 0 ? (
-                    <p className="mt-1 text-sm">
-                      Tente novamente mais tarde ou fale com a loja.
-                    </p>
-                  ) : null}
-                </div>
+          !canPickup &&
+          !canShip && (
+            <div
+              className="mb-2 flex gap-3 rounded-xl border border-yellow-200 bg-yellow-50 p-4 text-yellow-900"
+              role="status"
+            >
+              <FiAlertCircle className="mt-1 text-xl shrink-0" />
+              <div>
+                <p>
+                  A loja ainda não oferece entrega ou retirada. Tente novamente
+                  mais tarde.
+                </p>
+                <Link
+                  href="/cart"
+                  className="mt-2 inline-block font-medium underline"
+                >
+                  Voltar ao carrinho
+                </Link>
               </div>
             </div>
           )}
@@ -1452,12 +1447,9 @@ const Checkout = () => {
         >
           <div className="flex w-full flex-col justify-between items-stretch gap-2">
             <div className="flex w-full flex-col items-stretch justify-center gap-2">
-              <h2 className="font-semibold text-gray-950">Forma de envio</h2>
-              {shippingOptions.length === 0 && (
-                <p className="text-sm text-red-600">
-                  Esta loja ainda não configurou formas de envio.
-                </p>
-              )}
+              <h2 className="font-semibold text-gray-950">
+                Opções de recebimento
+              </h2>
               {shippingOptions.map((option) => (
                 <label
                   key={option.method}
@@ -1510,7 +1502,7 @@ const Checkout = () => {
                           <span className="text-xs font-medium text-green-700">
                             {isFreeLocalDelivery
                               ? "Frete grátis aplicado"
-                              : `Frete grátis acima de ${formatCurrency(freeShippingMinAmount)}`}
+                              : `Frete grátis a partir de ${formatCurrency(freeShippingMinAmount)} na área atendida`}
                           </span>
                         )}
                     </span>
@@ -1611,7 +1603,7 @@ const Checkout = () => {
                           )} para frete grátis`}
                     </span>
                     <span className="text-gray-500">
-                      (Meta: {formatCurrency(freeShippingMinAmount)})
+                      A partir de {formatCurrency(freeShippingMinAmount)}
                     </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-gray-100">
@@ -1665,7 +1657,8 @@ const Checkout = () => {
                   <FiChevronRight className="ml-2" />
                 </button>
               </div>
-              {!canContinueFromShippingMethod &&
+              {shippingOptions.length > 0 &&
+                !canContinueFromShippingMethod &&
                 hasValidShippingZip &&
                 !(
                   selectedDeliveryBlocked && deliveryQuote?.available === false
@@ -1874,8 +1867,7 @@ const Checkout = () => {
                 !address?.street
                   ? "Adicione um endereço de entrega no seu perfil para continuar."
                   : missingCheckoutFields.includes("número") &&
-                      guestAddress.number &&
-                      !Number.isInteger(Number(guestAddress.number))
+                      guestAddress.number
                     ? "Informe um número de endereço válido."
                     : "Preencha os campos obrigatórios do endereço para continuar."}
               </p>
@@ -1959,28 +1951,34 @@ const Checkout = () => {
                     {shippingPriceLabel}
                   </p>
                 </div>
-                <p className="mt-1 break-words text-sm leading-5 text-gray-600">
-                  {address?.street
-                    ? `${address.street}, ${address.number || "s/n"} · ${address.district}, ${address.city}/${address.state}`
-                    : `Endereço cadastrado · CEP ${address?.zip || "não informado"}`}
-                </p>
-                {selectedShippingOption?.method === "pickup" && (
-                  <p className="mt-2 break-words text-sm leading-5 text-gray-600">
-                    <span className="block font-medium text-gray-800">
+                {selectedShippingOption?.method === "pickup" ? (
+                  <div className="mt-2 break-words text-sm leading-5 text-gray-600">
+                    <p className="font-medium text-gray-800">
                       Local de retirada
-                    </span>
-                    <span>{pickupAddressLabel}</span>
-                  </p>
-                )}
-                {address?.reference && (
-                  <p className="mt-1 break-words text-sm text-gray-500">
-                    Referência: {address.reference}
-                  </p>
-                )}
+                    </p>
+                    <p>{pickupAddressLabel}</p>
+                    {pickupAddress?.reference && (
+                      <p>Referência: {pickupAddress.reference}</p>
+                    )}
+                  </div>
+                ) : requiresDeliveryAddress && address ? (
+                  <div className="mt-2 break-words text-sm leading-5 text-gray-600">
+                    <p>
+                      {address.street}, {address.number} · {address.district}
+                    </p>
+                    <p>
+                      {address.city}/{address.state} · CEP{" "}
+                      {formatCep(address.zip)}
+                    </p>
+                    {address.reference && (
+                      <p>Referência: {address.reference}</p>
+                    )}
+                  </div>
+                ) : null}
               </div>
             </section>
           </div>
-          <section className="md:mt-[7.7rem] h-fit rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+          <section className="lg:mt-[7.7rem] h-fit rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
             <h2 className="text-lg font-semibold text-gray-950">
               Resumo do pedido
             </h2>
@@ -2009,7 +2007,7 @@ const Checkout = () => {
                           </p>
                         </div>
                         <span className="shrink-0 font-medium text-gray-900">
-                          {formatSimpleCurrency(lineTotal)}
+                          {formatCurrency(lineTotal)}
                         </span>
                       </li>
                     );
@@ -2025,7 +2023,9 @@ const Checkout = () => {
                 </span>
               </div>
               <div className="flex items-end justify-between gap-3 border-t border-gray-200 pt-4">
-                <span className="font-semibold text-gray-950">Total</span>
+                <span className="font-semibold text-gray-950">
+                  {isWhatsAppOnly ? "Total estimado" : "Total"}
+                </span>
                 <div className="text-right">
                   <TotalPrice
                     price={discountPrice + frete}
@@ -2034,28 +2034,19 @@ const Checkout = () => {
                 </div>
               </div>
             </div>
-            <p className="mt-3 text-sm text-gray-500">
-              {paymentConfigured
-                ? "Você será direcionado para o ambiente seguro do Mercado Pago."
-                : "Envie a mensagem no WhatsApp para confirmar a disponibilidade e combinar o pagamento com a loja."}
-            </p>
-            <div className="mt-4 border-t border-gray-200 pt-4">
-              {paymentConfigured && canProceedWithSelectedShipping ? (
-                <p className="text-sm text-gray-600">
-                  Revise seus dados e continue para o pagamento seguro.
-                </p>
-              ) : !paymentConfigured && canProceedWithSelectedShipping ? (
-                <p className="text-sm text-gray-600">
-                  Confira o pedido antes de enviar a solicitação à loja.
-                </p>
-              ) : (
-                <p className="text-sm text-amber-700">
-                  {selectedDeliveryBlocked
-                    ? "Aguarde a cotação ou escolha outra opção de entrega."
-                    : "Confira os dados de contato e entrega para continuar."}
-                </p>
-              )}
-            </div>
+            {canProceedWithSelectedShipping ? (
+              <p className="mt-3 text-sm text-gray-600">
+                {paymentConfigured
+                  ? "Você vai escolher como pagar no Mercado Pago."
+                  : "Envie a mensagem no WhatsApp para confirmar a disponibilidade e combinar o pagamento com a loja."}
+              </p>
+            ) : (
+              <p className="mt-3 text-sm text-amber-700" role="status">
+                {selectedDeliveryBlocked
+                  ? "Aguarde a cotação ou escolha outra opção de entrega."
+                  : "Confira a forma de recebimento para continuar."}
+              </p>
+            )}
           </section>
           <CheckoutStepFooter
             className="sm:col-span-2"

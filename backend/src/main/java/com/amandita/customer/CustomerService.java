@@ -4,13 +4,14 @@ import com.amandita.exception.DuplicateResourceException;
 import com.amandita.exception.RequestValidationException;
 import com.amandita.exception.ResourceNotFoundException;
 import com.amandita.s3.S3Buckets;
-import com.amandita.s3.S3Service;
+import com.amandita.s3.ImageStore;
 import com.amandita.store.Store;
 import com.amandita.store.StoreDao;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.RestClientException;
 import java.net.URI;
@@ -27,20 +28,20 @@ public class CustomerService {
     private final CustomerDao customerDao;
     private final CustomerDTOMapper customerDTOMapper;
     private final PasswordEncoder passwordEncoder;
-    private final S3Service s3Service;
+    private final ImageStore imageStore;
     private final S3Buckets s3Buckets;
     private final StoreDao storeDao;
 
     public CustomerService(@Qualifier("jpa") CustomerDao customerDao,
                            CustomerDTOMapper customerDTOMapper,
                            PasswordEncoder passwordEncoder,
-                           S3Service s3Service,
+                           ImageStore imageStore,
                            S3Buckets s3Buckets,
                            StoreDao storeDao) {
         this.customerDao = customerDao;
         this.customerDTOMapper = customerDTOMapper;
         this.passwordEncoder = passwordEncoder;
-        this.s3Service = s3Service; 
+        this.imageStore = imageStore;
         this.s3Buckets = s3Buckets;
         this.storeDao = storeDao;
     }
@@ -241,12 +242,13 @@ public class CustomerService {
         customerDao.updateCustomer(customer);
     }
 
+    @Transactional
     public void uploadCustomerProfileImage(Integer customerId,
                                            MultipartFile file) {
-        checkIfCustomerExistsOrThrow(customerId);
+        String previous = getCustomer(customerId).profileImageId();
         String profileImageId = UUID.randomUUID().toString();
         try {
-            s3Service.putObject(
+            imageStore.putObject(
                     s3Buckets.getCustomer(),
                     "profile-images/%s/%s.jpg".formatted(customerId, profileImageId),
                     file.getBytes()
@@ -255,6 +257,10 @@ public class CustomerService {
             throw new RuntimeException("failed to upload profile image", e);
         }
         customerDao.updateCustomerProfileImageId(profileImageId, customerId);
+        if (StringUtils.isNotBlank(previous)) {
+            imageStore.deleteObject(s3Buckets.getCustomer(),
+                    "profile-images/%s/%s.jpg".formatted(customerId, previous));
+        }
     }
 
     public void importGoogleProfileImage(Integer customerId, String imageUrl) {
@@ -282,7 +288,7 @@ public class CustomerService {
         }
 
         String profileImageId = UUID.randomUUID().toString();
-        s3Service.putObject(
+        imageStore.putObject(
                 s3Buckets.getCustomer(),
                 "profile-images/%s/%s.jpg".formatted(customerId, profileImageId),
                 image);
@@ -296,7 +302,7 @@ public class CustomerService {
                     "customer with id [%s] profile image not found".formatted(customerId));
         }
 
-        byte[] profileImage = s3Service.getObject(
+        byte[] profileImage = imageStore.getObject(
                 s3Buckets.getCustomer(),
                 "profile-images/%s/%s.jpg".formatted(customerId, customer.profileImageId())
         );

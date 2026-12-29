@@ -1,3 +1,4 @@
+import { photoErrorMessage } from "../../services/photos.js";
 import { FormikProvider, useFormik } from "formik";
 import * as Yup from "yup";
 import {
@@ -34,7 +35,8 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
   const [existingImages, setExistingImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
   const [imagesToDelete, setImagesToDelete] = useState([]);
-  const [hasNewThumb, setHasNewThumb] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [variationData, setVariationData] = useState([]);
   const appliedCategoryRef = useRef(initialValues.category || "");
   const [productType, setProductType] = useState(
@@ -92,15 +94,24 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
       });
   }, []);
 
+  const [imageStatus, setImageStatus] = useState("loading");
+  const [reloadImages, setReloadImages] = useState(0);
   useEffect(() => {
-    getProductImagesById(initialValues.id)
+    let active = true;
+    setImageStatus("loading");
+    getProductImagesById(productId)
       .then((res) => {
+        if (!active) return;
         setExistingImages(res.data);
+        setImageStatus("ready");
       })
-      .catch((err) => {
-        console.log(err);
+      .catch(() => {
+        if (active) setImageStatus("failed");
       });
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [productId, reloadImages]);
 
   useEffect(() => {
     if (!initialValues?.variations || initialValues.variations.length === 0) {
@@ -119,6 +130,11 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
       category: Yup.string().required("Obrigatório"),
     }),
     onSubmit: async (updatedProduct, { setSubmitting }) => {
+      if (preparing || imageStatus !== "ready") {
+        setSubmitting(false);
+        return;
+      }
+      setSaveError("");
       setSubmitting(true);
 
       try {
@@ -174,12 +190,15 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
         fetchProducts();
         setNewImages([]);
         setImagesToDelete([]);
+        setImageStatus("loading");
+        setReloadImages((value) => value + 1);
       } catch (err) {
-        console.error(err);
-        errorNotification(
-          err.code || "Erro",
-          err.response?.data?.message || "Falha ao atualizar o produto",
+        const message = photoErrorMessage(
+          err,
+          "Confira os dados e as fotos do produto antes de tentar novamente.",
         );
+        setSaveError(message);
+        errorNotification("Não foi possível confirmar as alterações", message);
       } finally {
         setSubmitting(false);
       }
@@ -208,14 +227,33 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
   return (
     <FormikProvider value={formik}>
       <VStack spacing={"5"} mb={"5"}>
-        <MyDropzone
-          existingImages={existingImages}
-          setExistingImages={setExistingImages}
-          newImages={newImages}
-          setNewImages={setNewImages}
-          setImagesToDelete={setImagesToDelete}
-          setHasNewThumb={setHasNewThumb}
-        />
+        {imageStatus === "loading" ? (
+          <Text role="status">Carregando fotos…</Text>
+        ) : imageStatus === "failed" ? (
+          <Stack>
+            <Text role="alert">
+              Não conseguimos carregar as fotos. Tente de novo para editar o
+              produto.
+            </Text>
+            <Button
+              type="button"
+              onClick={() => setReloadImages((value) => value + 1)}
+            >
+              Carregar fotos novamente
+            </Button>
+          </Stack>
+        ) : (
+          <MyDropzone
+            existingImages={existingImages}
+            setExistingImages={setExistingImages}
+            newImages={newImages}
+            setNewImages={setNewImages}
+            setImagesToDelete={setImagesToDelete}
+            preparing={preparing}
+            setPreparing={setPreparing}
+            disabled={formik.isSubmitting}
+          />
+        )}
       </VStack>
 
       <form onSubmit={formik.handleSubmit}>
@@ -342,6 +380,11 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
             </Stack>
           </Stack>
 
+          {saveError && (
+            <Text color="red.700" fontSize="sm" role="alert">
+              {saveError}
+            </Text>
+          )}
           <Button
             colorScheme="brand"
             marginTop="3rem"
@@ -349,6 +392,8 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
             type="submit"
             leftIcon={<FiSave />}
             isLoading={formik.isSubmitting}
+            loadingText="Salvando produto…"
+            isDisabled={preparing || imageStatus !== "ready"}
           >
             Salvar alterações
           </Button>

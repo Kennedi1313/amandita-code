@@ -1,3 +1,4 @@
+import { photoErrorMessage } from "../../services/photos.js";
 import { FormikProvider } from "formik";
 import * as Yup from "yup";
 import {
@@ -34,7 +35,8 @@ const CreateProductForm = ({ fetchProducts }) => {
   const [existingImages, setExistingImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
   const [imagesToDelete, setImagesToDelete] = useState([]);
-  const [hasNewThumb, setHasNewThumb] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [categories, setCategories] = useState([]);
   const [variationData, setVariationData] = useState([]);
   const appliedCategoryRef = useRef("");
@@ -107,6 +109,11 @@ const CreateProductForm = ({ fetchProducts }) => {
       category: Yup.string().required("Obrigatório"),
     }),
     onSubmit: (product, { setSubmitting, resetForm }) => {
+      if (preparing) {
+        setSubmitting(false);
+        return;
+      }
+      setSaveError("");
       setSubmitting(true);
       const finalVariations =
         product.productType === "variable"
@@ -147,7 +154,7 @@ const CreateProductForm = ({ fetchProducts }) => {
         formData.append("files", file);
       });
 
-      saveProductMultiImage(formData)
+      return saveProductMultiImage(formData)
         .then(async (id) => {
           const saved = await getSavedProduct(id).catch(() => null);
           if (saved?.published === true) {
@@ -158,7 +165,7 @@ const CreateProductForm = ({ fetchProducts }) => {
           } else if (saved?.published === false) {
             successNotification(
               "Produto salvo como pausado",
-              "Você pode publicá-lo pela lista de produtos.",
+              "O plano Grátis permite 10 produtos publicados. Pause outro produto para publicar este.",
             );
           } else {
             successNotification(
@@ -175,10 +182,12 @@ const CreateProductForm = ({ fetchProducts }) => {
           setVariationData([]);
         })
         .catch((err) => {
-          errorNotification(
-            "Não foi possível salvar o produto",
-            err.response?.data?.message || "Erro ao salvar o produto",
+          const message = photoErrorMessage(
+            err,
+            "Confira se o produto apareceu na lista antes de tentar salvar de novo.",
           );
+          setSaveError(message);
+          errorNotification("Não foi possível confirmar o cadastro", message);
         })
         .finally(() => {
           setSubmitting(false);
@@ -227,7 +236,9 @@ const CreateProductForm = ({ fetchProducts }) => {
             newImages={newImages}
             setNewImages={setNewImages}
             setImagesToDelete={setImagesToDelete}
-            setHasNewThumb={setHasNewThumb}
+            preparing={preparing}
+            setPreparing={setPreparing}
+            disabled={formik.isSubmitting}
           />
         </VStack>
         <form onSubmit={formik.handleSubmit}>
@@ -355,6 +366,11 @@ const CreateProductForm = ({ fetchProducts }) => {
               </Stack>
             </Stack>
 
+            {saveError && (
+              <Text color="red.700" fontSize="sm" role="alert">
+                {saveError}
+              </Text>
+            )}
             <Button
               colorScheme="brand"
               marginTop={"3rem"}
@@ -362,6 +378,8 @@ const CreateProductForm = ({ fetchProducts }) => {
               type="submit"
               leftIcon={<FiPlus />}
               isLoading={formik.isSubmitting}
+              loadingText="Salvando produto…"
+              isDisabled={preparing}
             >
               Cadastrar produto
             </Button>

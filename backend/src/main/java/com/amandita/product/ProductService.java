@@ -6,7 +6,7 @@ import com.amandita.customer.CustomerDao;
 import com.amandita.exception.ResourceNotFoundException;
 import com.amandita.exception.RequestValidationException;
 import com.amandita.s3.S3Buckets;
-import com.amandita.s3.S3Service;
+import com.amandita.s3.ImageStore;
 import com.amandita.store.Store;
 import com.amandita.store.StoreDao;
 import com.amandita.store.StorePlan;
@@ -36,24 +36,24 @@ public class ProductService {
     private final CustomerDao customerDao;
     private final StoreDao storeDao;
     private final ProductDTOMapper productDTOMapper;
-    private final S3Service s3Service;
+    private final ImageStore imageStore;
     private final S3Buckets s3Buckets;
     private final CategoryRepository categoryRepository;
     public ProductService(ProductDao productDao, SaleDao saleDao, CustomerDao customerDao,
                            StoreDao storeDao, ProductDTOMapper productDTOMapper,
-                           S3Service s3Service, S3Buckets s3Buckets) {
+                           ImageStore imageStore, S3Buckets s3Buckets) {
         this(productDao, saleDao, customerDao, storeDao, productDTOMapper,
-                s3Service, s3Buckets, null);
+                imageStore, s3Buckets, null);
     }
 
     @Autowired
-    public ProductService(ProductDao productDao, SaleDao saleDao, CustomerDao customerDao, StoreDao storeDao, ProductDTOMapper productDTOMapper, S3Service s3Service, S3Buckets s3Buckets, CategoryRepository categoryRepository) {
+    public ProductService(ProductDao productDao, SaleDao saleDao, CustomerDao customerDao, StoreDao storeDao, ProductDTOMapper productDTOMapper, ImageStore imageStore, S3Buckets s3Buckets, CategoryRepository categoryRepository) {
         this.productDao = productDao;
         this.saleDao = saleDao;
         this.customerDao = customerDao;
         this.storeDao = storeDao;
         this.productDTOMapper = productDTOMapper;
-        this.s3Service = s3Service;
+        this.imageStore = imageStore;
         this.s3Buckets = s3Buckets;
         this.categoryRepository = categoryRepository;
     }
@@ -375,7 +375,7 @@ public class ProductService {
         validateProductImageCount(existingImageIds, files, imagesToDelete);
 
         for (String imageId : imagesToDelete) {
-            s3Service.deleteObject(
+            imageStore.deleteObject(
                     s3Buckets.getProduct(),
                     "profile-images/%s/%s.jpg".formatted(productId, imageId)
             );
@@ -398,7 +398,7 @@ public class ProductService {
 
                 byte[] compressedImage = outputStream.toByteArray();
 
-                s3Service.putObject(
+                imageStore.putObject(
                         s3Buckets.getProduct(),
                         "profile-images/%s/%s.jpg".formatted(productId, imageId),
                         compressedImage
@@ -473,7 +473,7 @@ public class ProductService {
                     "product with id [%s] profile image not found".formatted(productId));
         }
 
-        return s3Service.getObject(
+        return imageStore.getObject(
                 s3Buckets.getProduct(),
                 "profile-images/%s/%s.jpg".formatted(productId, selectedImageId)
         );

@@ -2,9 +2,10 @@ package com.amandita.store;
 
 import com.amandita.exception.ResourceNotFoundException;
 import com.amandita.s3.S3Buckets;
-import com.amandita.s3.S3Service;
+import com.amandita.s3.ImageStore;
 import net.coobird.thumbnailator.Thumbnails;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayOutputStream;
@@ -14,15 +15,16 @@ import java.io.IOException;
 public class StoreImageService {
 
     private final StoreDao storeDao;
-    private final S3Service s3Service;
+    private final ImageStore imageStore;
     private final S3Buckets s3Buckets;
 
-    public StoreImageService(StoreDao storeDao, S3Service s3Service, S3Buckets s3Buckets) {
+    public StoreImageService(StoreDao storeDao, ImageStore imageStore, S3Buckets s3Buckets) {
         this.storeDao = storeDao;
-        this.s3Service = s3Service;
+        this.imageStore = imageStore;
         this.s3Buckets = s3Buckets;
     }
 
+    @Transactional
     public Store uploadImage(Long storeId, String type, MultipartFile file, String imageUrl) {
         Store store = storeDao.findById(storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Loja não identificada"));
@@ -40,7 +42,7 @@ public class StoreImageService {
     }
 
     public byte[] getImage(Long storeId, String type) {
-        return s3Service.getObject(
+        return imageStore.getObject(
                 s3Buckets.getProduct(),
                 imageKey(storeId, normalizeType(type))
         );
@@ -56,7 +58,7 @@ public class StoreImageService {
                     .outputFormat("png")
                     .toOutputStream(outputStream);
 
-            s3Service.putObject(
+            imageStore.putObject(
                     s3Buckets.getProduct(),
                     imageKey(storeId, type),
                     outputStream.toByteArray()

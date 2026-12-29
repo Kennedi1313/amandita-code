@@ -154,6 +154,14 @@ public class DefaultExceptionHandler {
         return new ResponseEntity<>(apiError, status);
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleUploadLimit(HttpServletRequest request) {
+        HttpStatus status = HttpStatus.PAYLOAD_TOO_LARGE;
+        return ResponseEntity.status(status).body(new ApiError(
+                request.getRequestURI(), "Envie fotos menores ou em grupos de até 12 MB.",
+                status.value(), LocalDateTime.now()));
+    }
+
     @ExceptionHandler(SdkException.class)
     public ResponseEntity<ApiError> handleStorageFailure(SdkException error, HttpServletRequest request) {
         LOGGER.log(Level.SEVERE, "Storage request failed: " + error.getClass().getSimpleName());

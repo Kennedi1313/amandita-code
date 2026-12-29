@@ -1,5 +1,7 @@
 package com.amandita.s3;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -9,7 +11,8 @@ import software.amazon.awssdk.services.s3.model.*;
 import java.io.IOException;
 
 @Service
-public class S3Service {
+@ConditionalOnProperty(name = "media.storage", havingValue = "s3", matchIfMissing = true)
+public class S3Service implements ImageStore {
 
     private final S3Client s3;
 
@@ -38,11 +41,11 @@ public class S3Service {
         }
     }
 
-    public DeleteObjectResponse deleteObject(String bucketName, String key) {
+    public void deleteObject(String bucketName, String key) {
         DeleteObjectRequest deleteObjectRequest = DeleteObjectRequest.builder()
                 .bucket(bucketName)
                 .key(key)
                 .build();
-        return s3.deleteObject(deleteObjectRequest);
+        s3.deleteObject(deleteObjectRequest);
     }
 }

@@ -221,8 +221,8 @@ public class StoreController {
     }
 
     @GetMapping("/categories/no-store")
-    public List<Category> getCategories() {
-        return categoryDao.getCategories();
+    public List<Category> getCategories(@RequestAttribute("storeId") Long storeId) {
+        return categoryDao.getCategoriesByStore(storeId);
     }
 
     @PostMapping(value = "/images/{type}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

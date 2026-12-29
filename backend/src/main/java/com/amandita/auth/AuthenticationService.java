@@ -77,9 +77,19 @@ public class AuthenticationService {
         CustomerStoreRole membership = findAdminMembership(tokenInfo.email());
         Customer user = findAdminCustomer(tokenInfo.email(), membership);
         if (StringUtils.isBlank(user.getProfileImageId()) && StringUtils.isNotBlank(tokenInfo.picture())) {
-            customerService.importGoogleProfileImage(user.getId(), tokenInfo.picture());
+            tryImportAvatar(user.getId(), tokenInfo.picture());
         }
         return createAdminAuthentication(user, membership);
+    }
+
+    private void tryImportAvatar(Integer customerId, String picture) {
+        try {
+            customerService.importGoogleProfileImage(customerId, picture);
+        } catch (RuntimeException unavailable) {
+            // A failed optional photo must not block access to the shop.
+            org.slf4j.LoggerFactory.getLogger(AuthenticationService.class)
+                    .warn("Google avatar not imported ({})", unavailable.getClass().getSimpleName());
+        }
     }
 
     private CustomerStoreRole findAdminMembership(String email) {
@@ -124,7 +134,7 @@ public class AuthenticationService {
                 .orElseGet(() -> createGoogleCustomer(tokenInfo, storeId));
 
         if (StringUtils.isBlank(user.getProfileImageId()) && StringUtils.isNotBlank(tokenInfo.picture())) {
-            customerService.importGoogleProfileImage(user.getId(), tokenInfo.picture());
+            tryImportAvatar(user.getId(), tokenInfo.picture());
         }
 
         user.setEffectiveRoles(customerStoreRoleRepository.findRolesByCustomerAndStore(user.getId(), storeId));

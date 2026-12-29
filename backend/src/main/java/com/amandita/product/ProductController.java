@@ -47,8 +47,9 @@ public class ProductController {
     @GetMapping("/no-store")
     public Page<ProductDTO> getProducts(
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size) {
-        return productService.getAllProducts(page, size);
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestAttribute("storeId") Long storeId) {
+        return productService.getAllProductsByStore(page, size, storeId);
     }
 
     @GetMapping("{productId}")
@@ -65,9 +66,9 @@ public class ProductController {
 
     @GetMapping("{productId}/no-store")
     public ProductDTO getProductNoStore(
-            @PathVariable("productId") Integer productId
-    ) {
-        return productService.getProductById(productId);
+            @PathVariable("productId") Integer productId,
+            @RequestAttribute("storeId") Long storeId) {
+        return productService.getProductByIdAndStore(productId, storeId);
     }
 
     @GetMapping("/by-category")
@@ -92,8 +93,9 @@ public class ProductController {
     public Page<ProductDTO> getProductsByCategory(
             @RequestParam("category") String category,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size) {
-        return productService.findProductsByCategory(category, page, size);
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestAttribute("storeId") Long storeId) {
+        return productService.findProductsByCategoryByStore(category, page, size, storeId);
     }
 
     @GetMapping("/by-name")
@@ -115,6 +117,7 @@ public class ProductController {
         return new ResponseEntity<>(productId, HttpStatus.CREATED);
     }
 
+    @Transactional
     @PostMapping(
             value = "{productId}/profile-image",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
@@ -183,6 +186,7 @@ public class ProductController {
         }
     }
 
+    @Transactional
     @PutMapping(value = "{productId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public void updateProduct(
             @PathVariable("productId") Integer productId,

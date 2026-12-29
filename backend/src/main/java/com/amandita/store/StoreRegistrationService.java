@@ -310,7 +310,7 @@ public class StoreRegistrationService {
             throw new RequestValidationException("O endereço da loja pode ter até 63 caracteres.");
         }
 
-        if (List.of("api", "admin", "www", "painel", "portal", "app").contains(normalized)) {
+        if (List.of("api", "admin", "www", "painel", "portal", "app", "boram").contains(normalized)) {
             throw new RequestValidationException("Esse endereço é reservado. Escolha outro nome para a loja.");
         }
 

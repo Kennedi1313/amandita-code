@@ -1,5 +1,12 @@
 import ProductImage from "./ProductImage";
-import React, { useCallback, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  MAX_PRODUCT_PHOTOS,
+  PHOTO_TYPES,
+  photoErrorMessage,
+  preparePhoto,
+  validatePhotoBatch,
+} from "../../services/photos.js";
 import { Box, Flex, Stack, IconButton, Text } from "@chakra-ui/react";
 import { useDropzone } from "react-dropzone";
 import { FiUpload, FiX } from "react-icons/fi";
@@ -10,14 +17,41 @@ const MyDropzone = ({
   newImages = [], // arquivos novos
   setNewImages, // setter para arquivos novos
   setImagesToDelete, // ids de imagens antigas a remover
-  setHasNewThumb, // controla se há nova imagem para ser a principal
+  disabled,
+  preparing,
+  setPreparing,
 }) => {
   const [imageLimitMessage, setImageLimitMessage] = useState("");
-  const remainingSlots = Math.max(0, 5 - existingImages.length - newImages.length);
+  const remainingSlots = Math.max(
+    0,
+    MAX_PRODUCT_PHOTOS - existingImages.length - newImages.length,
+  );
+  const previews = useRef(new Set());
+  const mounted = useRef(false);
+  const busy = disabled || preparing;
+
+  useEffect(() => {
+    mounted.current = true;
+    const urls = previews.current;
+    return () => {
+      mounted.current = false;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const active = new Set(newImages.map((file) => file.preview));
+    for (const url of previews.current) {
+      if (!active.has(url)) {
+        URL.revokeObjectURL(url);
+        previews.current.delete(url);
+      }
+    }
+  }, [newImages]);
 
   const removeExistingImage = (imageToRemove) => {
-    console.log("deleting image: ");
-    console.log(imageToRemove.id);
+    setImageLimitMessage("");
     setExistingImages((prev) =>
       prev.filter((img) => img.id !== imageToRemove.id),
     );
@@ -25,32 +59,52 @@ const MyDropzone = ({
   };
 
   const removeNewImage = (fileToRemove) => {
-    URL.revokeObjectURL(fileToRemove.preview);
+    setImageLimitMessage("");
     setNewImages((prev) => prev.filter((file) => file !== fileToRemove));
   };
 
-  const onDrop = useCallback(
-    (acceptedFiles, rejectedFiles) => {
-      if (rejectedFiles.length > 0) {
-        setImageLimitMessage("Cada produto pode ter no máximo 5 imagens. Use JPG, PNG ou HEIC.");
-      } else {
-        setImageLimitMessage("");
-      }
-      const filesWithPreview = acceptedFiles.map((file) =>
-        Object.assign(file, {
-          preview: URL.createObjectURL(file),
-        }),
+  const onDrop = async (files, rejected) => {
+    if (busy) return;
+    if (files.length + rejected.length > remainingSlots) {
+      setImageLimitMessage(
+        remainingSlots === 1
+          ? "Escolha só mais uma foto ou remova uma das anteriores."
+          : `Escolha até mais ${remainingSlots} fotos ou remova uma das anteriores.`,
       );
-      setNewImages((prev) => [...prev, ...filesWithPreview]);
-      setHasNewThumb(true); // a última nova imagem será a profile
-    },
-    [setNewImages, setHasNewThumb],
-  );
+      return;
+    }
+    if (rejected.length) {
+      setImageLimitMessage("Escolha fotos em JPG ou PNG e tente novamente.");
+      return;
+    }
+    setPreparing(true);
+    setImageLimitMessage("");
+    try {
+      const prepared = [];
+      // Decode one at a time to avoid holding several camera photos in memory.
+      for (const file of files) {
+        prepared.push(await preparePhoto(file));
+        if (!mounted.current) return;
+      }
+      validatePhotoBatch([...newImages, ...prepared]);
+      for (const file of prepared) {
+        file.preview = URL.createObjectURL(file);
+        previews.current.add(file.preview);
+      }
+      setNewImages((prev) => [...prev, ...prepared]);
+    } catch (error) {
+      setImageLimitMessage(photoErrorMessage(error, "Escolha outra foto."));
+    } finally {
+      if (mounted.current) setPreparing(false);
+    }
+  };
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: { "image/*": [".jpeg", ".jpg", ".png", ".heic", ".heif"] },
+    accept: Object.fromEntries(
+      PHOTO_TYPES.split(",").map((type) => [type, []]),
+    ),
     maxFiles: Math.max(remainingSlots, 1),
-    disabled: remainingSlots === 0,
+    disabled: busy || remainingSlots === 0,
     onDrop,
   });
 
@@ -84,6 +138,18 @@ const MyDropzone = ({
                   objectFit="cover"
                   boxSize="100%"
                 />
+                {isLast && (
+                  <Text
+                    position="absolute"
+                    bottom={0}
+                    width="full"
+                    bg="blackAlpha.700"
+                    color="white"
+                    fontSize="xs"
+                  >
+                    Capa
+                  </Text>
+                )}
                 <IconButton
                   icon={<FiX />}
                   size="xs"
@@ -91,7 +157,9 @@ const MyDropzone = ({
                   position="absolute"
                   top="1"
                   right="1"
-                  aria-label="Remover imagem"
+                  type="button"
+                  isDisabled={busy}
+                  aria-label={`Remover foto ${index + 1}`}
                   onClick={() =>
                     isExisting
                       ? removeExistingImage(item.data)
@@ -105,7 +173,7 @@ const MyDropzone = ({
       </Box>
 
       <Box
-        {...getRootProps()}
+        {...getRootProps({ role: "button", "aria-label": "Escolher fotos" })}
         w="100%"
         textAlign="center"
         border="dashed"
@@ -119,19 +187,25 @@ const MyDropzone = ({
         opacity={remainingSlots === 0 ? 0.65 : 1}
       >
         <input {...getInputProps()} />
-        {isDragActive ? (
+        {preparing ? (
+          <p role="status">Preparando as fotos…</p>
+        ) : isDragActive ? (
           <p>Solte as imagens aqui...</p>
         ) : (
           <Stack textAlign="center" alignContent="center">
             <FiUpload style={{ width: "100%", fontWeight: "bold" }} />
             <p>
               {remainingSlots === 0
-                ? "Limite de 5 imagens atingido"
-                : `Adicione imagens (${existingImages.length + newImages.length}/5). Restam ${remainingSlots}.`}
+                ? "5 de 5 fotos. Remova uma para trocar."
+                : `Escolher fotos (${existingImages.length + newImages.length} de 5)`}
             </p>
           </Stack>
         )}
       </Box>
+      <Text fontSize="sm" color="gray.600" textAlign="center">
+        Prefira JPG ou PNG. A última foto será a capa. Reduzimos fotos grandes
+        automaticamente, sem alterar os arquivos do seu celular.
+      </Text>
       {imageLimitMessage && (
         <Text mt={2} color="orange.600" fontSize="sm" role="status">
           {imageLimitMessage}

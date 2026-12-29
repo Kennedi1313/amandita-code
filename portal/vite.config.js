@@ -32,7 +32,17 @@ export default defineConfig(({ mode }) => {
 
   return {
     define,
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: "portal-public-origin",
+        transformIndexHtml(html) {
+          const domain = JSON.parse(define["import.meta.env.VITE_BASE_DOMAIN"]) || "kizi.com.br";
+          if (!/^[a-z0-9.-]+$/i.test(domain)) throw new Error("VITE_BASE_DOMAIN inválido");
+          return html.replaceAll("https://kizi.com.br/", "https://" + domain + "/");
+        },
+      },
+    ],
     server: {
       host: "0.0.0.0",
       port: 5174,

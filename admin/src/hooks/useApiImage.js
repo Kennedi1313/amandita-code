@@ -32,5 +32,5 @@ export default function useApiImage(src, revision = 0) {
   }, [src, local, revision]);
 
   if (local) return src;
-  return image?.src === src ? image.objectUrl : undefined;
+  return image && image.src === src ? image.objectUrl : undefined;
 }

@@ -1,3 +1,4 @@
+import { PHOTO_TYPES, photoErrorMessage, preparePhoto } from "./services/photos.js";
 import { useEffect, useState } from "react";
 import {
   Box,
@@ -291,6 +292,7 @@ const StoreSettings = ({ section = "store" }) => {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (saving || uploadingImage) return;
     setSaving(true);
 
     try {
@@ -329,37 +331,25 @@ const StoreSettings = ({ section = "store" }) => {
   };
 
   const handleStoreImageUpload = async (type, file) => {
-    if (!file) return;
-
+    if (!file || uploadingImage || saving) return;
+    const field = {
+      logo: "logoUrl",
+      icon: "iconUrl",
+      banner: "bannerUrl",
+      "banner-mobile": "bannerMobileUrl",
+    }[type];
     setUploadingImage(type);
     try {
-      const response = await uploadStoreImage(type, file);
-      setPlan(response.data.plan || plan);
-      setStore({
-        name: response.data.name || "",
-        domain: response.data.domain || "",
-        logoUrl: response.data.logoUrl || "",
-        headerBackgroundColor: response.data.headerBackgroundColor || store.headerBackgroundColor,
-        bannerUrl: response.data.bannerUrl || "",
-        bannerMobileUrl: response.data.bannerMobileUrl || "",
-        iconUrl: response.data.iconUrl || "",
-        instagram: response.data.instagram || "",
-        whatsapp: response.data.whatsapp || "",
-        pickupEnabled: response.data.pickupEnabled === true,
-        pickupAddress: normalizePickupAddress(response.data.pickupAddress || store.pickupAddress),
-        melhorEnvioOriginAddress: normalizePickupAddress(response.data.melhorEnvioOriginAddress || store.melhorEnvioOriginAddress),
-        localDeliveryEnabled: response.data.localDeliveryEnabled === true,
-        localDeliveryFee: response.data.localDeliveryFee || 0,
-        deliveryDistanceRanges: (response.data.deliveryDistanceRanges || []).map((range) => ({ ...range })),
-        freeShippingMinAmount: response.data.freeShippingMinAmount || 0,
-        shippingOriginZip: response.data.shippingOriginZip || "",
-        localDeliveryEta: response.data.localDeliveryEta || "",
-      });
+      const photo = await preparePhoto(file, { brand: true });
+      const response = await uploadStoreImage(type, photo);
+      const url = response.data[field];
+      if (!url) throw new Error("Missing image URL");
+      setStore((current) => ({ ...current, [field]: url }));
       successNotification("Imagem atualizada", "A vitrine já usa a nova imagem.");
     } catch (err) {
       errorNotification(
-        err.code || "Erro",
-        err.response?.data?.message || "Falha ao enviar imagem",
+        "Não foi possível enviar a imagem",
+        photoErrorMessage(err, "Confira a conexão e tente novamente."),
       );
     } finally {
       setUploadingImage("");
@@ -367,15 +357,18 @@ const StoreSettings = ({ section = "store" }) => {
   };
 
   const handleRemoveImage = async (field, label) => {
+    if (uploadingImage || saving) return;
     setSaving(true);
     try {
-      const response = await updateStoreInfo({ ...store, [field]: "" });
+      // Removing an image should not publish the other unsaved fields.
+      const { data: saved } = await getStoreInfo();
+      const response = await updateStoreInfo({ ...saved, [field]: "" });
       setStore((current) => ({ ...current, [field]: response.data[field] || "" }));
       successNotification(`${label} removido`, `${label} removido com sucesso.`);
     } catch (err) {
       errorNotification(
-        err.code || "Erro",
-        err.response?.data?.message || `Falha ao remover ${label.toLowerCase()}`,
+        "Não foi possível remover a imagem",
+        photoErrorMessage(err, "Confira a conexão e tente novamente."),
       );
     } finally {
       setSaving(false);
@@ -623,15 +616,17 @@ const StoreSettings = ({ section = "store" }) => {
                   value={store.logoUrl}
                   type="logo"
                   isUploading={uploadingImage === "logo"}
+                  disabled={saving || Boolean(uploadingImage)}
                   onUpload={handleStoreImageUpload}
                   onRemove={store.logoUrl ? () => handleRemoveImage("logoUrl", "Logo") : undefined}
                 />
 
                 <StoreImagePicker
-                  label="Icone"
+                  label="Ícone"
                   value={store.iconUrl}
                   type="icon"
                   isUploading={uploadingImage === "icon"}
+                  disabled={saving || Boolean(uploadingImage)}
                   onUpload={handleStoreImageUpload}
                   onRemove={store.iconUrl ? () => handleRemoveImage("iconUrl", "Ícone") : undefined}
                 />
@@ -643,6 +638,7 @@ const StoreSettings = ({ section = "store" }) => {
                   value={store.bannerUrl}
                   type="banner"
                   isUploading={uploadingImage === "banner"}
+                  disabled={saving || Boolean(uploadingImage)}
                   onUpload={handleStoreImageUpload}
                   onRemove={store.bannerUrl ? () => handleRemoveImage("bannerUrl", "Banner desktop") : undefined}
                   wide
@@ -652,6 +648,7 @@ const StoreSettings = ({ section = "store" }) => {
                   value={store.bannerMobileUrl}
                   type="banner-mobile"
                   isUploading={uploadingImage === "banner-mobile"}
+                  disabled={saving || Boolean(uploadingImage)}
                   onUpload={handleStoreImageUpload}
                   onRemove={store.bannerMobileUrl ? () => handleRemoveImage("bannerMobileUrl", "Banner mobile") : undefined}
                   mobile
@@ -981,6 +978,7 @@ const StoreSettings = ({ section = "store" }) => {
                       colorScheme="brand"
                       color="white"
                       isLoading={saving}
+                      isDisabled={Boolean(uploadingImage)}
                       flexShrink={0}
                       width={{ base: "full", sm: "auto" }}
                     >
@@ -1001,6 +999,7 @@ const StoreImagePicker = ({
   value,
   type,
   isUploading,
+  disabled,
   onUpload,
   onRemove,
   wide = false,
@@ -1046,6 +1045,11 @@ const StoreImagePicker = ({
               <Image
                 src={previewUrl}
                 alt={label}
+                fallback={
+                  <Text color="gray.600" fontSize="sm" textAlign="center">
+                    Prévia indisponível
+                  </Text>
+                }
                 width="100%"
                 height="100%"
                 objectFit={mobile ? "cover" : wide ? "cover" : "contain"}
@@ -1065,7 +1069,8 @@ const StoreImagePicker = ({
           <Input
             id={inputId}
             type="file"
-            accept="image/*"
+            accept={PHOTO_TYPES}
+            disabled={disabled}
             display="none"
             onChange={(event) => {
               onUpload(type, event.target.files?.[0]);
@@ -1077,6 +1082,8 @@ const StoreImagePicker = ({
             htmlFor={inputId}
             leftIcon={<FiUpload />}
             isLoading={isUploading}
+            loadingText="Enviando imagem…"
+            isDisabled={disabled}
             width="full"
             cursor="pointer"
           >
@@ -1099,7 +1106,8 @@ const StoreImagePicker = ({
                 colorScheme="red"
                 flexShrink={0}
                 onClick={onRemove}
-                isDisabled={isUploading}
+                type="button"
+                isDisabled={disabled}
               >
                 Remover
               </Button>

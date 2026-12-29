@@ -1,7 +1,7 @@
 package com.amandita.store;
 
 import com.amandita.s3.S3Buckets;
-import com.amandita.s3.S3Service;
+import com.amandita.s3.ImageStore;
 import jakarta.transaction.Transactional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -12,12 +12,12 @@ import java.util.List;
 public class StoreDeletionService {
 
     private final JdbcTemplate jdbcTemplate;
-    private final S3Service s3Service;
+    private final ImageStore imageStore;
     private final S3Buckets s3Buckets;
 
-    public StoreDeletionService(JdbcTemplate jdbcTemplate, S3Service s3Service, S3Buckets s3Buckets) {
+    public StoreDeletionService(JdbcTemplate jdbcTemplate, ImageStore imageStore, S3Buckets s3Buckets) {
         this.jdbcTemplate = jdbcTemplate;
-        this.s3Service = s3Service;
+        this.imageStore = imageStore;
         this.s3Buckets = s3Buckets;
     }
 
@@ -63,7 +63,7 @@ public class StoreDeletionService {
 
     private void deleteS3Object(String bucket, String key) {
         try {
-            s3Service.deleteObject(bucket, key);
+            imageStore.deleteObject(bucket, key);
         } catch (RuntimeException ignored) {
             // A limpeza da base não deve falhar porque um objeto já não existe no S3.
         }

@@ -9,6 +9,6 @@ import java.util.List;
 
 @Transactional
 public interface ProductImageRepository extends JpaRepository<ProductImage, String> {
-    @Query("SELECT pi.imageId FROM ProductImage pi WHERE pi.product.id = :productId")
+    @Query("SELECT pi.imageId FROM ProductImage pi WHERE pi.product.id = :productId ORDER BY pi.id")
     List<String> findImageIdsByProductId(@Param("productId") Integer productId);
 }
