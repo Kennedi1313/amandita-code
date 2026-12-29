@@ -23,7 +23,11 @@ import {
 import CardWithImage from "./components/product/ProductCard.jsx";
 import { errorNotification } from "./services/notification.js";
 import CreateProductDrawer from "./components/product/CreateProductDrawer.jsx";
-import { Field, Form, Formik } from "formik";
+import { useRef } from "react";
+import {
+  flattenCategoryTree,
+  getCategoryPathLabel,
+} from "./utils/categoryTree.js";
 import Pagination from "./components/product/Pagination.jsx";
 import { usePagination } from "./components/context/PaginationContext.jsx";
 import { getCategories } from "./services/client.js";
@@ -40,7 +44,11 @@ const Product = () => {
   const { currentPage, setCurrentPage } = usePagination();
   let [categories, setCategories] = useState([]);
 
+  const [query, setQuery] = useState("");
+  const latest = useRef(0);
   const fetchProducts = () => {
+    const version = ++latest.current;
+    setError("");
     setLoading(true);
     let response;
     if (searchTerm.trim()) {
@@ -52,18 +60,20 @@ const Product = () => {
     }
     response
       .then((res) => {
+        if (version !== latest.current) return;
         setProducts(res.data.content);
         setProductsWithSearch(res.data.content);
         setProductListSize(res.data.totalElements);
       })
       .catch((err) => {
+        if (version !== latest.current) return;
         const message =
           err.response?.data?.message || "Falha ao carregar produtos";
         setError(message);
         errorNotification(err.code || "Erro", message);
       })
       .finally(() => {
-        setLoading(false);
+        if (version === latest.current) setLoading(false);
       });
   };
 
@@ -83,114 +93,60 @@ const Product = () => {
 
   const handleCategoryChange = (e) => {
     setCurrentPage(0);
+    setQuery("");
     setCategory(e.target.value);
     setSearchTerm("");
     setProducts([]);
     setProductsWithSearch([]);
   };
 
-  if (loading) {
-    return (
-      <SidebarWithHeader>
-        <Spinner
-          thickness="4px"
-          speed="0.65s"
-          emptyColor="gray.200"
-          color="blue.500"
-          size="xl"
-        />
-      </SidebarWithHeader>
-    );
-  }
+  useEffect(() => {
+    if (!query && !searchTerm) return;
+    const timer = setTimeout(() => {
+      if (query.trim() !== searchTerm) {
+        setCurrentPage(0);
+        setSearchTerm(query.trim());
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, searchTerm]);
 
   return (
     <SidebarWithHeader>
       <Box maxW="7xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
-        <PageHeader
-          title="Produtos"
-          description="Cadastre, filtre e mantenha estoque, preço e imagens da vitrine."
-        >
+        <PageHeader title="Produtos">
           <CreateProductDrawer fetchProducts={fetchProducts} />
         </PageHeader>
 
-        <Flex
-          flexDirection={{ base: "column", md: "row" }}
-          justify={"space-between"}
-          gap={"1rem"}
-          mb={4}
-        >
-          <Box>
-            <Select
-              id="category"
-              focusBorderColor="#1f633c"
-              borderColor="brand.400"
-              onChange={handleCategoryChange}
-              value={category}
-              placeholder="Categorias"
-            >
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.path.split("/").pop()}>
-                  {cat.name}
-                </option>
-              ))}
-            </Select>
-          </Box>
-
-          <Formik
-            initialValues={{ search: "" }}
-            onSubmit={async (data) => {
-              setCurrentPage(0);
+        <Flex gap={3} mb={5} wrap="wrap">
+          <Input
+            flex="2 1 230px"
+            bg="white"
+            type="search"
+            placeholder="Buscar produto"
+            aria-label="Buscar produto"
+            value={query}
+            onChange={(e) => {
               setCategory("");
-              setSearchTerm(data.search);
+              setQuery(e.target.value);
             }}
+          />
+          <Select
+            flex="1 1 190px"
+            bg="white"
+            aria-label="Filtrar por categoria"
+            onChange={handleCategoryChange}
+            value={category}
+            placeholder="Todas as categorias"
           >
-            <Form>
-              <Stack
-                width={"full"}
-                display={"flex"}
-                flexDirection={{ base: "column", sm: "row" }}
-                justify={"center"}
-                gap={"2"}
-                align={"center"}
-              >
-                <Field name={"search"} type="text">
-                  {({ field }) => (
-                    <Input
-                      {...field}
-                      type="text"
-                      focusBorderColor="#1f633c"
-                      borderColor="brand.400"
-                      placeholder="Pesquisar por nome"
-                    />
-                  )}
-                </Field>
-                <Button
-                  type="submit"
-                  colorScheme="brand"
-                  width={{ base: "full", sm: "max-content" }}
-                  style={{ margin: "0", padding: "1.2rem 2rem" }}
-                >
-                  Pesquisar
-                </Button>
-                {searchTerm && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    color={"#1f633c"}
-                    style={{ margin: "0", padding: "1.2rem 2rem" }}
-                    onClick={() => {
-                      setCurrentPage(0);
-                      setSearchTerm("");
-                    }}
-                  >
-                    Limpar
-                  </Button>
-                )}
-              </Stack>
-            </Form>
-          </Formik>
+            {flattenCategoryTree(categories).map(({ category: cat }) => (
+              <option key={cat.id} value={cat.path.split("/").pop()}>
+                {getCategoryPathLabel(cat, categories)}
+              </option>
+            ))}
+          </Select>
         </Flex>
-
+        {loading && <Spinner color="brand.500" size="sm" />}
         {/* Error Alert */}
         {err && (
           <Alert status="error" mt={4}>
@@ -232,6 +188,7 @@ const Product = () => {
                 colorScheme="brand"
                 onClick={() => {
                   setCurrentPage(0);
+                  setQuery("");
                   setCategory("");
                   setSearchTerm("");
                 }}
@@ -244,7 +201,7 @@ const Product = () => {
 
         {/* Products Display */}
         <Text marginY={"8px"} textColor={"#1f633c"} fontWeight={"semibold"}>
-          {productListSize} produtos
+          {productListSize} {productListSize === 1 ? "produto" : "produtos"}
         </Text>
         {productsWithSearch.length > 0 && (
           <>

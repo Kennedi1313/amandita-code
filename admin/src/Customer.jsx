@@ -1,5 +1,6 @@
 import {
   Spinner,
+  Input,
   Text,
   Box,
   Table,
@@ -24,6 +25,7 @@ import { errorNotification } from "./services/notification.js";
 import { FiMapPin, FiPhone, FiUser } from "react-icons/fi";
 
 const Customer = () => {
+  const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [err, setError] = useState("");
@@ -49,6 +51,13 @@ const Customer = () => {
     fetchCustomers();
   }, []);
 
+  const filtered = customers.filter((c) =>
+    [c.name, c.email, c.phone].some((value) =>
+      String(value || "")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    ),
+  );
   if (loading) {
     return (
       <SidebarWithHeader>
@@ -66,12 +75,17 @@ const Customer = () => {
   return (
     <SidebarWithHeader>
       <Box maxW="7xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
-        <PageHeader
-          title="Clientes"
-          description="Consulte contato, CPF e endereço dos compradores da loja."
-        >
+        <PageHeader title="Clientes">
+          <Input
+            type="search"
+            bg="white"
+            maxW="sm"
+            aria-label="Buscar clientes"
+            placeholder="Nome, e-mail ou telefone"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </PageHeader>
-
         {err ? (
           <Alert status="error" borderRadius="md">
             <AlertIcon />
@@ -95,6 +109,8 @@ const Customer = () => {
               aqui.
             </Text>
           </Box>
+        ) : filtered.length === 0 ? (
+          <Text>Nenhum cliente encontrado</Text>
         ) : (
           <TableContainer
             border="1px solid"
@@ -102,7 +118,26 @@ const Customer = () => {
             borderRadius="md"
             bg="white"
           >
-            <Table variant="simple">
+            <Table
+              variant="simple"
+              sx={{
+                "@media(max-width: 767px)": {
+                  thead: { display: "none" },
+                  "tbody,tr,td": {
+                    display: "block",
+                    width: "100%",
+                    maxWidth: "100%",
+                  },
+                  td: {
+                    whiteSpace: "normal",
+                    overflowWrap: "anywhere",
+                    py: 1,
+                    border: 0,
+                  },
+                  tr: { py: 3, borderBottom: "1px solid #edf2f7" },
+                },
+              }}
+            >
               <Thead bg="gray.50">
                 <Tr>
                   <Th>Cliente</Th>
@@ -111,7 +146,7 @@ const Customer = () => {
                 </Tr>
               </Thead>
               <Tbody>
-                {customers.map((customer) => {
+                {filtered.map((customer) => {
                   const address = customer?.addresses?.[0];
 
                   return (
@@ -129,7 +164,16 @@ const Customer = () => {
                           <Text>{customer?.email || "Sem email"}</Text>
                           <HStack color="gray.500" fontSize="sm">
                             <Icon as={FiPhone} />
-                            <Text>{customer?.phone || "Sem telefone"}</Text>
+                            <Text
+                              as={customer.phone ? "a" : "span"}
+                              href={
+                                customer.phone
+                                  ? "tel:" + customer.phone.replace(/\D/g, "")
+                                  : undefined
+                              }
+                            >
+                              {customer.phone || "Sem telefone"}
+                            </Text>
                           </HStack>
                         </Stack>
                       </Td>
@@ -139,7 +183,8 @@ const Customer = () => {
                             <Icon as={FiMapPin} color="gray.400" mt={1} />
                             <Text noOfLines={2}>
                               {address.street}, {address.number} -{" "}
-                              {address.district}, {address.city}/RN,{" "}
+                              {address.district}, {address.city}
+                              {address.state ? " / " + address.state : ""},{" "}
                               {address.zip}
                             </Text>
                           </HStack>

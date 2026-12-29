@@ -1,3 +1,4 @@
+import CancelOrder, { CancellationSummary } from "./components/CancelOrder.jsx";
 import {
   fulfillment,
   getOrderAction,
@@ -59,9 +60,16 @@ import {
   printMelhorEnvioLabel,
   refreshMelhorEnvioTracking,
 } from "./services/product-client.js";
-import { getCustomerByEmail, getStoreInfo, getStorefrontUrl } from "./services/client.js";
+import {
+  getCustomerByEmail,
+  getStoreInfo,
+  getStorefrontUrl,
+} from "./services/client.js";
 import { useAuth } from "./components/context/AuthContext.jsx";
-import { errorNotification, successNotification } from "./services/notification.js";
+import {
+  errorNotification,
+  successNotification,
+} from "./services/notification.js";
 import {
   FiAlertCircle,
   FiCheckCircle,
@@ -106,6 +114,7 @@ const statusConfig = {
     colorScheme: "purple",
     icon: FiTruck,
   },
+  CANCELANDO: { label: "Cancelando", colorScheme: "orange", icon: FiClock },
   CANCELADO: {
     label: "Cancelado",
     colorScheme: "red",
@@ -155,7 +164,8 @@ const getItemsTotalCents = (sale) =>
 const getSaleAmounts = (sale) => {
   const itemsTotal = getItemsTotalCents(sale);
   const rawTotal = Number(sale?.totalPrice || 0);
-  const totalIsInReais = rawTotal > 0 && (itemsTotal === 0 || rawTotal < itemsTotal);
+  const totalIsInReais =
+    rawTotal > 0 && (itemsTotal === 0 || rawTotal < itemsTotal);
   const totalCents = Number.isFinite(rawTotal)
     ? Math.max(itemsTotal, Math.round(rawTotal * (totalIsInReais ? 100 : 1)))
     : itemsTotal;
@@ -168,9 +178,10 @@ const getSaleAmounts = (sale) => {
 };
 
 const formatDate = (dateString) => {
-  const normalizedDate = dateString && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(dateString)
-    ? `${dateString}Z`
-    : dateString;
+  const normalizedDate =
+    dateString && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(dateString)
+      ? `${dateString}Z`
+      : dateString;
   const date = new Date(normalizedDate);
   return !Number.isNaN(date.getTime())
     ? date.toLocaleDateString("pt-BR", {
@@ -183,7 +194,6 @@ const formatDate = (dateString) => {
       })
     : "Data inválida";
 };
-
 
 const getStatusConfig = (status) =>
   statusConfig[normalizeStatus(status)] || {
@@ -206,7 +216,9 @@ const StatusBadge = ({ status, sale }) => {
       <HStack spacing={1.5}>
         <Icon as={config.icon} />
         <Text>
-          {normalizeStatus(status) === "ENVIADO" ? fulfillment(sale).label : config.label}
+          {normalizeStatus(status) === "ENVIADO"
+            ? fulfillment(sale).label
+            : config.label}
         </Text>
       </HStack>
     </Badge>
@@ -224,9 +236,14 @@ function formatDashboard(summary, periodDays) {
       String(date.getMonth() + 1).padStart(2, "0"),
       String(date.getDate()).padStart(2, "0"),
     ].join("-");
-    const label = periodDays === 7
-      ? date.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")
-      : index % 5 === 0 ? String(date.getDate()).padStart(2, "0") : "";
+    const label =
+      periodDays === 7
+        ? date
+            .toLocaleDateString("pt-BR", { weekday: "short" })
+            .replace(".", "")
+        : index % 5 === 0
+          ? String(date.getDate()).padStart(2, "0")
+          : "";
     return { date, label, amount: days.get(key)?.amount || 0 };
   });
   const periodRevenue = summary.days.reduce((sum, day) => sum + day.amount, 0);
@@ -291,23 +308,38 @@ const SalesDashboard = ({ view = "overview" }) => {
         if (view === "overview") {
           const days = dashboardPeriod === "30d" ? 30 : 7;
           const summary = await getSalesOverview(days, controller.signal);
-          if (!controller.signal.aborted) setDashboard(formatDashboard(summary, days));
+          if (!controller.signal.aborted)
+            setDashboard(formatDashboard(summary, days));
         } else {
-          const data = await getSales(salesPage, searchTerm, statusFilter, controller.signal);
+          const data = await getSales(
+            salesPage,
+            searchTerm,
+            statusFilter,
+            controller.signal,
+          );
           if (controller.signal.aborted) return;
           setVisibleSales(data.content);
           setTotalSales(data.totalElements);
           setSalesPage(Math.min(salesPage, Math.max(data.totalPages - 1, 0)));
         }
       } catch {
-        if (!controller.signal.aborted) setError("Não foi possível carregar as vendas. Tente novamente.");
+        if (!controller.signal.aborted)
+          setError("Não foi possível carregar as vendas. Tente novamente.");
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     }
     load();
     return () => controller.abort();
-  }, [view, salesPage, searchTerm, statusFilter, dashboardPeriod, revision, customer?.username]);
+  }, [
+    view,
+    salesPage,
+    searchTerm,
+    statusFilter,
+    dashboardPeriod,
+    revision,
+    customer?.username,
+  ]);
 
   const fetchSetupData = async () => {
     if (!customer?.username) return;
@@ -355,13 +387,13 @@ const SalesDashboard = ({ view = "overview" }) => {
     } catch (err) {
       errorNotification(
         "Falha na sincronização",
-        err.response?.data?.message || "Não foi possível consultar o Mercado Pago. Tente atualizar novamente.",
+        err.response?.data?.message ||
+          "Não foi possível consultar o Mercado Pago. Tente atualizar novamente.",
       );
     } finally {
       setReconcilingPayments(false);
     }
     if (forceReload || changed) fetchSales();
-
   };
 
   useEffect(() => {
@@ -378,16 +410,24 @@ const SalesDashboard = ({ view = "overview" }) => {
   const changeStatus = async (saleId, status, trackingCode = "") => {
     setUpdatingStatus(true);
     try {
-      const response = await updateSale({ saleId, status, trackingCode: trackingCode.trim() || null });
+      const response = await updateSale({
+        saleId,
+        status,
+        trackingCode: trackingCode.trim() || null,
+      });
       setSelectedSale(response.data);
       fetchSales();
       setError(null);
-      successNotification("Pedido atualizado", `Pedido #${saleId} atualizado com sucesso.`);
+      successNotification(
+        "Pedido atualizado",
+        `Pedido #${saleId} atualizado com sucesso.`,
+      );
       return true;
     } catch (err) {
       errorNotification(
         "Não foi possível atualizar o pedido",
-        err.response?.data?.message || "Confira o status do pedido e tente novamente.",
+        err.response?.data?.message ||
+          "Confira o status do pedido e tente novamente.",
       );
       return false;
     } finally {
@@ -401,15 +441,20 @@ const SalesDashboard = ({ view = "overview" }) => {
       const response = await createMelhorEnvioLabel(saleId, selectedInvoiceKey);
       setSelectedSale(response.data);
       fetchSales();
-      successNotification("Etiqueta gerada", "A etiqueta do Melhor Envio foi gerada.");
+      successNotification(
+        "Etiqueta gerada",
+        "A etiqueta do Melhor Envio foi gerada.",
+      );
     } catch (err) {
       const responseData = err.response?.data;
-      const apiMessage = typeof responseData === "string"
-        ? responseData
-        : responseData?.message || responseData?.error;
+      const apiMessage =
+        typeof responseData === "string"
+          ? responseData
+          : responseData?.message || responseData?.error;
       errorNotification(
         "Não foi possível gerar a etiqueta",
-        apiMessage || "Confira o endereço, a cotação e as dimensões dos produtos.",
+        apiMessage ||
+          "Confira o endereço, a cotação e as dimensões dos produtos.",
       );
     } finally {
       setGeneratingLabel(false);
@@ -421,9 +466,17 @@ const SalesDashboard = ({ view = "overview" }) => {
     try {
       const response = await printMelhorEnvioLabel(saleId);
       setSelectedSale(response.data);
-      if (response.data?.melhorEnvioLabelUrl) window.open(response.data.melhorEnvioLabelUrl, "_blank", "noopener,noreferrer");
+      if (response.data?.melhorEnvioLabelUrl)
+        window.open(
+          response.data.melhorEnvioLabelUrl,
+          "_blank",
+          "noopener,noreferrer",
+        );
     } catch (err) {
-      errorNotification("Não foi possível imprimir a etiqueta", err.response?.data?.message || "Tente novamente.");
+      errorNotification(
+        "Não foi possível imprimir a etiqueta",
+        err.response?.data?.message || "Tente novamente.",
+      );
     } finally {
       setPrintingLabel(false);
     }
@@ -435,9 +488,15 @@ const SalesDashboard = ({ view = "overview" }) => {
       const response = await refreshMelhorEnvioTracking(saleId);
       setSelectedSale(response.data);
       fetchSales();
-      successNotification("Rastreio atualizado", "O status do envio foi atualizado.");
+      successNotification(
+        "Rastreio atualizado",
+        "O status do envio foi atualizado.",
+      );
     } catch (err) {
-      errorNotification("Não foi possível atualizar o rastreio", err.response?.data?.message || "Tente novamente.");
+      errorNotification(
+        "Não foi possível atualizar o rastreio",
+        err.response?.data?.message || "Tente novamente.",
+      );
     } finally {
       setRefreshingTracking(false);
     }
@@ -445,12 +504,22 @@ const SalesDashboard = ({ view = "overview" }) => {
 
   const saveExternalTracking = async (saleId, trackingCode) => {
     try {
-      const response = await updateSale({ saleId, status: "ENVIADO", trackingCode: trackingCode.trim() || null });
+      const response = await updateSale({
+        saleId,
+        status: "ENVIADO",
+        trackingCode: trackingCode.trim() || null,
+      });
       setSelectedSale(response.data);
       fetchSales();
-      successNotification("Rastreio salvo", "O código de rastreio foi atualizado.");
+      successNotification(
+        "Rastreio salvo",
+        "O código de rastreio foi atualizado.",
+      );
     } catch (err) {
-      errorNotification("Não foi possível salvar o rastreio", err.response?.data?.message || "Tente novamente.");
+      errorNotification(
+        "Não foi possível salvar o rastreio",
+        err.response?.data?.message || "Tente novamente.",
+      );
     }
   };
 
@@ -464,26 +533,25 @@ const SalesDashboard = ({ view = "overview" }) => {
   const [isStatusDrawerOpen, setIsStatusDrawerOpen] = useState(false);
   const [pendingStatus, setPendingStatus] = useState(null);
   const [externalTrackingCode, setExternalTrackingCode] = useState("");
-  const [isGenerateLabelDrawerOpen, setIsGenerateLabelDrawerOpen] = useState(false);
+  const [isGenerateLabelDrawerOpen, setIsGenerateLabelDrawerOpen] =
+    useState(false);
 
   const handleRequestStatusChange = (saleId, newStatus) => {
-    if (saleId !== selectedSale?.id || selectedAction.nextStatus !== newStatus) return;
+    if (saleId !== selectedSale?.id || selectedAction.nextStatus !== newStatus)
+      return;
     setPendingStatus(newStatus);
-    setExternalTrackingCode(selectedSale?.externalTrackingCode || selectedSale?.melhorEnvioTrackingCode || "");
+    setExternalTrackingCode(
+      selectedSale?.externalTrackingCode ||
+        selectedSale?.melhorEnvioTrackingCode ||
+        "",
+    );
     setIsStatusDrawerOpen(true);
   };
 
   return (
     <SidebarWithHeader>
       <Box maxW="7xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
-        <PageHeader
-          title={view === "overview" ? "Visão geral" : "Vendas"}
-          description={
-            view === "overview"
-              ? "Veja como estão as vendas e acompanhe os pedidos da loja."
-              : "Consulte, filtre e atualize os pedidos recebidos pela loja."
-          }
-        >
+        <PageHeader title={view === "overview" ? "Visão geral" : "Vendas"}>
           <Button
             variant="outline"
             onClick={() => {
@@ -557,14 +625,6 @@ const SalesDashboard = ({ view = "overview" }) => {
                       p={{ base: 4, md: 5 }}
                       h="full"
                     >
-                      <Text
-                        fontSize="xs"
-                        fontWeight="bold"
-                        color="gray.500"
-                        letterSpacing="0.08em"
-                      >
-                        DESEMPENHO
-                      </Text>
                       <Flex
                         direction={{ base: "column", sm: "row" }}
                         justify="space-between"
@@ -581,7 +641,9 @@ const SalesDashboard = ({ view = "overview" }) => {
                             width="145px"
                             aria-label="Período do gráfico de vendas"
                             value={dashboardPeriod}
-                            onChange={(event) => setDashboardPeriod(event.target.value)}
+                            onChange={(event) =>
+                              setDashboardPeriod(event.target.value)
+                            }
                           >
                             <option value="7d">Últimos 7 dias</option>
                             <option value="30d">Últimos 30 dias</option>
@@ -662,14 +724,6 @@ const SalesDashboard = ({ view = "overview" }) => {
                     >
                       <Flex justify="space-between" align="center" mb={3}>
                         <Box>
-                          <Text
-                            fontSize="xs"
-                            fontWeight="bold"
-                            color="gray.500"
-                            letterSpacing="0.08em"
-                          >
-                            ACOMPANHAMENTO
-                          </Text>
                           <Text fontSize="lg" fontWeight="bold">
                             Pedidos recentes
                           </Text>
@@ -702,7 +756,10 @@ const SalesDashboard = ({ view = "overview" }) => {
                                   <Text fontSize="sm" fontWeight="bold">
                                     #{sale.id}
                                   </Text>
-                                  <StatusBadge sale={sale} status={sale.status} />
+                                  <StatusBadge
+                                    sale={sale}
+                                    status={sale.status}
+                                  />
                                 </HStack>
                                 <Text
                                   fontSize="xs"
@@ -712,11 +769,16 @@ const SalesDashboard = ({ view = "overview" }) => {
                                   {sale.customer?.name || "Sem cliente"} ·{" "}
                                   {formatDate(sale.saleDate)}
                                 </Text>
-                                {sale.customer?.id == null && sale.customer?.email && (
-                                  <Badge mt={1} colorScheme="purple" fontSize="10px">
-                                    Convidado
-                                  </Badge>
-                                )}
+                                {sale.customer?.id == null &&
+                                  sale.customer?.email && (
+                                    <Badge
+                                      mt={1}
+                                      colorScheme="purple"
+                                      fontSize="10px"
+                                    >
+                                      Convidado
+                                    </Badge>
+                                  )}
                               </Box>
                               <Text
                                 fontSize="sm"
@@ -740,16 +802,16 @@ const SalesDashboard = ({ view = "overview" }) => {
                           Os pedidos recebidos aparecerão aqui.
                         </Text>
                       )}
-                    <Button
-                      as={RouterLink}
-                      to="/dashboard/sales"
-                      size="sm"
-                      variant="outline"
-                      w="full"
-                      mt={3}
-                    >
-                      Ver todas as vendas
-                    </Button>
+                      <Button
+                        as={RouterLink}
+                        to="/dashboard/sales"
+                        size="sm"
+                        variant="outline"
+                        w="full"
+                        mt={3}
+                      >
+                        Ver todas as vendas
+                      </Button>
                     </Box>
                   </GridItem>
                 </Grid>
@@ -809,13 +871,16 @@ const SalesDashboard = ({ view = "overview" }) => {
                     <option value="PREPARANDO">Em separação</option>
                     <option value="ENVIADO">Aguardando confirmação</option>
                     <option value="ENTREGUE">Entregue</option>
+                    <option value="CANCELANDO">Cancelando</option>
                     <option value="CANCELADO">Cancelado</option>
                     <option value="CANCELADOS">Cancelados e recusados</option>
                     <option value="RECUSADO">Recusado</option>
                   </Select>
                 </Flex>
 
-                {loading ? <Spinner aria-label="Carregando vendas" /> : totalSales === 0 ? (
+                {loading ? (
+                  <Spinner aria-label="Carregando vendas" />
+                ) : totalSales === 0 ? (
                   <Box p={10} textAlign="center">
                     <Icon as={FiShoppingBag} boxSize={10} color="gray.300" />
                     <Text mt={3} fontWeight="semibold">
@@ -867,11 +932,16 @@ const SalesDashboard = ({ view = "overview" }) => {
                                 >
                                   {sale.customer?.name || "Sem cliente"}
                                 </Text>
-                                {sale.customer?.id == null && sale.customer?.email && (
-                                  <Badge flexShrink={0} colorScheme="purple" fontSize="10px">
-                                    Convidado
-                                  </Badge>
-                                )}
+                                {sale.customer?.id == null &&
+                                  sale.customer?.email && (
+                                    <Badge
+                                      flexShrink={0}
+                                      colorScheme="purple"
+                                      fontSize="10px"
+                                    >
+                                      Convidado
+                                    </Badge>
+                                  )}
                               </HStack>
                             </Box>
                             <Box textAlign="right">
@@ -888,7 +958,11 @@ const SalesDashboard = ({ view = "overview" }) => {
                                 )}
                               </Text>
                             </Box>
-                            <Stack gridColumn="1 / -1" align="stretch" spacing={2}>
+                            <Stack
+                              gridColumn="1 / -1"
+                              align="stretch"
+                              spacing={2}
+                            >
                               <HStack wrap="wrap">
                                 <StatusBadge sale={sale} status={sale.status} />
                                 <Text fontSize="xs" color="gray.600">
@@ -948,11 +1022,16 @@ const SalesDashboard = ({ view = "overview" }) => {
                                 <Td maxW="260px">
                                   <Text fontWeight="semibold" noOfLines={1}>
                                     {sale.customer?.name || "Sem cliente"}
-                                    {sale.customer?.id == null && sale.customer?.email && (
-                                      <Badge ml={2} colorScheme="purple" fontSize="10px">
-                                        Convidado
-                                      </Badge>
-                                    )}
+                                    {sale.customer?.id == null &&
+                                      sale.customer?.email && (
+                                        <Badge
+                                          ml={2}
+                                          colorScheme="purple"
+                                          fontSize="10px"
+                                        >
+                                          Convidado
+                                        </Badge>
+                                      )}
                                   </Text>
                                   <Text
                                     fontSize="sm"
@@ -963,16 +1042,21 @@ const SalesDashboard = ({ view = "overview" }) => {
                                   </Text>
                                 </Td>
                                 <Td>
-                                  <StatusBadge sale={sale} status={sale.status} />
+                                  <StatusBadge
+                                    sale={sale}
+                                    status={sale.status}
+                                  />
                                 </Td>
                                 <Td>
                                   <HStack spacing={2} color="gray.700">
                                     <Icon
-                                      as={fulfillment(sale).name === "Retirada" ? FiPackage : FiTruck}
+                                      as={
+                                        fulfillment(sale).name === "Retirada"
+                                          ? FiPackage
+                                          : FiTruck
+                                      }
                                     />
-                                    <Text>
-                                      {fulfillment(sale).name}
-                                    </Text>
+                                    <Text>{fulfillment(sale).name}</Text>
                                   </HStack>
                                   <Text fontSize="sm" color="gray.500">
                                     {itemCount}{" "}
@@ -1016,11 +1100,8 @@ const SalesDashboard = ({ view = "overview" }) => {
                   >
                     <Text fontSize="sm" color="gray.600">
                       Exibindo {salesPage * salesPageSize + 1} –
-                      {Math.min(
-                        (salesPage + 1) * salesPageSize,
-                        totalSales,
-                      )}{" "}
-                      de {totalSales} vendas
+                      {Math.min((salesPage + 1) * salesPageSize, totalSales)} de{" "}
+                      {totalSales} vendas
                     </Text>
                     <HStack>
                       <Button
@@ -1078,26 +1159,52 @@ const SalesDashboard = ({ view = "overview" }) => {
                   {formatDate(selectedSale?.saleDate)}
                 </Text>
               </Box>
-              <StatusBadge sale={selectedSale} status={selectedSale?.status} />
+              <Flex align="center" wrap="wrap" gap={2}>
+                <StatusBadge
+                  sale={selectedSale}
+                  status={selectedSale?.status}
+                />
+                <CancelOrder
+                  key={selectedSale?.id}
+                  sale={selectedSale}
+                  disabled={
+                    updatingStatus ||
+                    generatingLabel ||
+                    printingLabel ||
+                    refreshingTracking
+                  }
+                  amount={formatCurrencyFromCents(selectedAmounts.totalCents)}
+                  onChange={(updated) => {
+                    setSelectedSale((current) =>
+                      current?.id === updated.id ? updated : current,
+                    );
+                    fetchSales();
+                  }}
+                />
+              </Flex>
             </Flex>
           </DrawerHeader>
           <DrawerCloseButton />
           <DrawerBody>
             {selectedSale ? (
               <Stack spacing={5}>
-                <OrderOperationPanel
-                  sale={selectedSale}
-                  action={selectedAction}
-                  isLoading={updatingStatus}
-                  onChangeStatus={handleRequestStatusChange}
-                  isGeneratingLabel={generatingLabel}
-                  onGenerateLabel={() => setIsGenerateLabelDrawerOpen(true)}
-                  isPrintingLabel={printingLabel}
-                  onPrintLabel={printLabel}
-                  isRefreshingTracking={refreshingTracking}
-                  onRefreshTracking={refreshTracking}
-                  onSaveTracking={saveExternalTracking}
-                />
+                {selectedSale.cancellationRefund ? (
+                  <CancellationSummary sale={selectedSale} />
+                ) : (
+                  <OrderOperationPanel
+                    sale={selectedSale}
+                    action={selectedAction}
+                    isLoading={updatingStatus}
+                    onChangeStatus={handleRequestStatusChange}
+                    isGeneratingLabel={generatingLabel}
+                    onGenerateLabel={() => setIsGenerateLabelDrawerOpen(true)}
+                    isPrintingLabel={printingLabel}
+                    onPrintLabel={printLabel}
+                    isRefreshingTracking={refreshingTracking}
+                    onRefreshTracking={refreshTracking}
+                    onSaveTracking={saveExternalTracking}
+                  />
+                )}
                 {selectedStatus === "ENVIADO" && supportsTracking ? (
                   <TrackingPanel
                     sale={selectedSale}
@@ -1111,11 +1218,12 @@ const SalesDashboard = ({ view = "overview" }) => {
                       <Text fontWeight="semibold">
                         {selectedSale.customer?.name || "Sem cliente"}
                       </Text>
-                      {selectedSale.customer?.id == null && selectedSale.customer?.email && (
-                        <Badge colorScheme="purple" fontSize="10px">
-                          Convidado
-                        </Badge>
-                      )}
+                      {selectedSale.customer?.id == null &&
+                        selectedSale.customer?.email && (
+                          <Badge colorScheme="purple" fontSize="10px">
+                            Convidado
+                          </Badge>
+                        )}
                     </HStack>
                     <Text color="gray.600">
                       {selectedSale.customer?.email || "Sem email"}
@@ -1370,8 +1478,8 @@ const SalesDashboard = ({ view = "overview" }) => {
                   </Text>
                   <Text fontSize="sm">
                     Ainda não há etiqueta gerada pela Kizi. Se o pacote continua
-                    na loja, volte e escolha Gerar etiqueta. Se já fez a postagem
-                    por fora, informe o código de rastreio abaixo.
+                    na loja, volte e escolha Gerar etiqueta. Se já fez a
+                    postagem por fora, informe o código de rastreio abaixo.
                   </Text>
                 </Box>
               ) : null}
@@ -1425,7 +1533,10 @@ const SalesDashboard = ({ view = "overview" }) => {
                     <Text fontSize="xs" color="gray.500" mb={2}>
                       Status atual
                     </Text>
-                    <StatusBadge sale={selectedSale} status={selectedSale?.status} />
+                    <StatusBadge
+                      sale={selectedSale}
+                      status={selectedSale?.status}
+                    />
                   </Box>
                   <Flex
                     align="center"
@@ -1482,11 +1593,18 @@ const SalesDashboard = ({ view = "overview" }) => {
               isLoading={updatingStatus}
               isDisabled={!pendingStatus}
               onClick={async () => {
-                if (!pendingStatus || pendingStatus !== selectedAction.nextStatus || updatingStatus) return;
+                if (
+                  !pendingStatus ||
+                  pendingStatus !== selectedAction.nextStatus ||
+                  updatingStatus
+                )
+                  return;
                 const updated = await changeStatus(
                   selectedSale.id,
                   pendingStatus,
-                  supportsTracking && pendingStatus === "ENVIADO" ? externalTrackingCode : "",
+                  supportsTracking && pendingStatus === "ENVIADO"
+                    ? externalTrackingCode
+                    : "",
                 );
                 if (updated) {
                   setIsStatusDrawerOpen(false);
@@ -1759,21 +1877,29 @@ const SetupChecklist = ({ setupData }) => {
       label: "Escolha como o cliente recebe o pedido",
       description: "Configure a retirada na loja ou uma forma de entrega.",
       done:
-        (store.pickupEnabled && Boolean(store.pickupAddress?.zip && store.pickupAddress?.street)) ||
+        (store.pickupEnabled &&
+          Boolean(store.pickupAddress?.zip && store.pickupAddress?.street)) ||
         (store.localDeliveryEnabled && Boolean(store.shippingOriginZip)) ||
         Boolean(store.melhorEnvioConfigured),
       href: "/dashboard/shipping",
     },
-    ...(store.plan === "COMPLETE" ? [{
-      label: "Conecte sua conta para receber pagamentos",
-      description: "Use a conta do Mercado Pago que vai receber pelas vendas.",
-      done: Boolean(store.mercadoPagoConfigured),
-      href: "/dashboard/payments",
-    }] : []),
+    ...(store.plan === "COMPLETE"
+      ? [
+          {
+            label: "Conecte sua conta para receber pagamentos",
+            description:
+              "Use a conta do Mercado Pago que vai receber pelas vendas.",
+            done: Boolean(store.mercadoPagoConfigured),
+            href: "/dashboard/payments",
+          },
+        ]
+      : []),
     {
       label: "Confira os dados do responsável",
       description: "Complete seu nome, e-mail, telefone e CPF no perfil.",
-      done: Boolean(profile?.name && profile.email && profile.phone && profile.cpf),
+      done: Boolean(
+        profile?.name && profile.email && profile.phone && profile.cpf,
+      ),
       href: "/dashboard/profile",
     },
   ];
@@ -1799,18 +1925,22 @@ const SetupChecklist = ({ setupData }) => {
         <>
           <Flex align="center" justify="space-between" gap={3}>
             <Text fontWeight="bold">Prepare sua loja</Text>
-            <Text fontSize="sm">{completed} de {steps.length} etapas</Text>
+            <Text fontSize="sm">
+              {completed} de {steps.length} etapas
+            </Text>
           </Flex>
           <Progress
             aria-label="Progresso da configuração"
             mt={3}
-            value={completed / steps.length * 100}
+            value={(completed / steps.length) * 100}
             colorScheme="brand"
             borderRadius="full"
             h="6px"
           />
           <Box my={4} bg="gray.50" p={4} borderRadius="lg">
-            <Text color="gray.600" mb={3}>{next.description}</Text>
+            <Text color="gray.600" mb={3}>
+              {next.description}
+            </Text>
             <Button
               as={RouterLink}
               to={next.href}
@@ -1835,8 +1965,13 @@ const SetupChecklist = ({ setupData }) => {
                 borderBottomWidth="1px"
                 _hover={{ textDecoration: "underline" }}
               >
-                <Text fontSize="sm" flex={1}>{step.label}</Text>
-                <Text fontSize="xs" color={step.done ? "green.700" : "gray.600"}>
+                <Text fontSize="sm" flex={1}>
+                  {step.label}
+                </Text>
+                <Text
+                  fontSize="xs"
+                  color={step.done ? "green.700" : "gray.600"}
+                >
                   {step.done ? "Concluído" : "Fazer agora"}
                 </Text>
               </Flex>
@@ -1848,15 +1983,26 @@ const SetupChecklist = ({ setupData }) => {
         <Flex mt={next ? 4 : 0} gap={3} align="center" wrap="wrap">
           <Box flex="1 1 200px" minW={0}>
             <Text fontWeight="bold">Sua vitrine</Text>
-            <Text as="a" href={url} target="_blank" rel="noopener noreferrer"
-              textDecoration="underline" overflowWrap="anywhere" fontSize="sm">
+            <Text
+              as="a"
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              textDecoration="underline"
+              overflowWrap="anywhere"
+              fontSize="sm"
+            >
               {url}
             </Text>
             {copyFailed && (
-              <Text role="status" fontSize="sm">Selecione o link acima e copie manualmente.</Text>
+              <Text role="status" fontSize="sm">
+                Selecione o link acima e copie manualmente.
+              </Text>
             )}
           </Box>
-          <Button onClick={copyLink} variant="outline">Copiar link</Button>
+          <Button onClick={copyLink} variant="outline">
+            Copiar link
+          </Button>
           {productsCount > 0 && (
             <Button
               as="a"
@@ -1874,7 +2020,19 @@ const SetupChecklist = ({ setupData }) => {
   );
 };
 
-const OrderOperationPanel = ({ sale, action, isLoading, onChangeStatus, isGeneratingLabel, onGenerateLabel, isPrintingLabel, onPrintLabel, isRefreshingTracking, onRefreshTracking, onSaveTracking }) => {
+const OrderOperationPanel = ({
+  sale,
+  action,
+  isLoading,
+  onChangeStatus,
+  isGeneratingLabel,
+  onGenerateLabel,
+  isPrintingLabel,
+  onPrintLabel,
+  isRefreshingTracking,
+  onRefreshTracking,
+  onSaveTracking,
+}) => {
   const usesMelhorEnvio = sale.shippingMethod?.startsWith("melhor_envio:");
   return (
     <Box
@@ -1917,7 +2075,9 @@ const OrderOperationPanel = ({ sale, action, isLoading, onChangeStatus, isGenera
         </HStack>
 
         <Flex gap={2} direction={{ base: "column", sm: "row" }}>
-          {normalizeStatus(sale.status) === "PREPARANDO" && usesMelhorEnvio && !sale.melhorEnvioShipmentId ? (
+          {normalizeStatus(sale.status) === "PREPARANDO" &&
+          usesMelhorEnvio &&
+          !sale.melhorEnvioShipmentId ? (
             <Button
               colorScheme="orange"
               isLoading={isGeneratingLabel}
@@ -1926,7 +2086,8 @@ const OrderOperationPanel = ({ sale, action, isLoading, onChangeStatus, isGenera
               Gerar etiqueta
             </Button>
           ) : null}
-          {normalizeStatus(sale.status) === "PREPARANDO" && sale.melhorEnvioShipmentId ? (
+          {normalizeStatus(sale.status) === "PREPARANDO" &&
+          sale.melhorEnvioShipmentId ? (
             <Button
               colorScheme="gray"
               isLoading={isPrintingLabel}
@@ -1944,8 +2105,13 @@ const OrderOperationPanel = ({ sale, action, isLoading, onChangeStatus, isGenera
               {action.buttonLabel}
             </Button>
           ) : null}
-          {normalizeStatus(sale.status) === "ENVIADO" && sale.melhorEnvioShipmentId ? (
-            <Button colorScheme="orange" isLoading={isRefreshingTracking} onClick={() => onRefreshTracking(sale.id)}>
+          {normalizeStatus(sale.status) === "ENVIADO" &&
+          sale.melhorEnvioShipmentId ? (
+            <Button
+              colorScheme="orange"
+              isLoading={isRefreshingTracking}
+              onClick={() => onRefreshTracking(sale.id)}
+            >
               Atualizar rastreio
             </Button>
           ) : null}
@@ -1956,13 +2122,20 @@ const OrderOperationPanel = ({ sale, action, isLoading, onChangeStatus, isGenera
 };
 
 const TrackingPanel = ({ sale, onSaveTracking }) => {
-  const savedCode = sale.externalTrackingCode || sale.melhorEnvioTrackingCode || "";
+  const savedCode =
+    sale.externalTrackingCode || sale.melhorEnvioTrackingCode || "";
   const [code, setCode] = useState(savedCode);
   const [saving, setSaving] = useState(false);
   useEffect(() => setCode(savedCode), [sale.id, savedCode]);
 
   return (
-    <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" p={4}>
+    <Box
+      borderWidth="1px"
+      borderColor="gray.200"
+      borderRadius="xl"
+      bg="white"
+      p={4}
+    >
       <FormControl>
         <FormLabel>Código de rastreio</FormLabel>
         <Text fontSize="sm" color="gray.600" mb={3}>
@@ -2032,7 +2205,12 @@ const OverviewMetricCard = ({ title, value, description, icon }) => (
       <Text color="gray.500" fontSize={{ base: "xs", md: "sm" }} noOfLines={1}>
         {title}
       </Text>
-      <Text mt={1} fontSize={{ base: "lg", md: "2xl" }} fontWeight="bold" lineHeight="short">
+      <Text
+        mt={1}
+        fontSize={{ base: "lg", md: "2xl" }}
+        fontWeight="bold"
+        lineHeight="short"
+      >
         {value}
       </Text>
       <Text mt={1} color="gray.500" fontSize="xs" noOfLines={1}>
@@ -2043,7 +2221,10 @@ const OverviewMetricCard = ({ title, value, description, icon }) => (
 );
 
 const TopProductsPanel = ({ products, periodLabel }) => {
-  const maxQuantity = Math.max(...products.map((product) => product.quantity), 0);
+  const maxQuantity = Math.max(
+    ...products.map((product) => product.quantity),
+    0,
+  );
 
   return (
     <Box
@@ -2117,7 +2298,9 @@ const TopProductsPanel = ({ products, periodLabel }) => {
                   </Text>
                   <Progress
                     mt={2}
-                    value={maxQuantity ? (product.quantity / maxQuantity) * 100 : 0}
+                    value={
+                      maxQuantity ? (product.quantity / maxQuantity) * 100 : 0
+                    }
                     colorScheme="brand"
                     borderRadius="full"
                     h="1.5"

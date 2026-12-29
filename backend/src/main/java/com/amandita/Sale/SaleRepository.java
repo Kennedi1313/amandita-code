@@ -19,6 +19,14 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
             String email, Long storeId, Long beforeId, Pageable pageable);
     List<Sale> findTop3ByStoreIdOrderBySaleDateDescIdDesc(Long storeId);
 
+    @Query(value = """
+            SELECT id, store_id FROM sale WHERE (status = 'CANCELANDO' OR (status = 'CANCELADO' AND cancellation_label = 'REQUESTED'))
+                AND (cancellation_attempts < 6 OR (status = 'CANCELADO' AND cancellation_attempts < 48 AND cancellation_updated < CURRENT_TIMESTAMP - INTERVAL '20 minutes'))
+                AND cancellation_updated < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
+            ORDER BY cancellation_updated LIMIT 10
+            """, nativeQuery = true)
+    List<Object[]> pendingCancellations();
+
     String ADMIN_FILTER = """
             FROM sale s LEFT JOIN customer c ON c.id = s.customer_id
             WHERE s.store_id = :storeId

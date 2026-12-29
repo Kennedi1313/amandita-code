@@ -272,21 +272,24 @@ const CreateProductForm = ({ fetchProducts }) => {
                 />
               </Box>
 
-              <CategorySelect categories={categories} />
+              <CategorySelect
+                categories={categories}
+                setCategories={setCategories}
+              />
             </Stack>
 
             <Stack marginBottom={"3rem"}>
               <Stack p={4} border="1px solid #eee" borderRadius="md">
                 <MySelectInput
-                  label="O cliente escolhe tamanho, cor, sabor ou outra opção?"
+                  label="Variações"
                   name="productType"
                   borderColor="#e4f2d5"
                   focusBorderColor="#1f633c"
                   mb={5}
                 >
-                  <option value="single">Não, vendo uma única versão</option>
+                  <option value="single">Produto único</option>
                   <option value="variable">
-                    Sim, quero cadastrar as opções
+                    Com opções de tamanho, cor ou sabor
                   </option>
                 </MySelectInput>
 
@@ -338,42 +341,41 @@ const CreateProductForm = ({ fetchProducts }) => {
             </Stack>
 
             <Stack p={4} border="1px solid #eee" borderRadius="md">
-              <FormLabel mb={0}>Embalagem para envio (opcional)</FormLabel>
-              <Text fontSize="sm" color="gray.500">
-                As medidas cadastradas na categoria aparecem aqui. Para enviar
-                pelo Melhor Envio, confira se os valores correspondem ao produto
-                já embalado.
-              </Text>
-              <Text fontSize="sm" color="orange.700" mt={2}>
-                Medidas diferentes das reais podem gerar cobrança adicional.
-              </Text>
-              <Stack direction={{ base: "column", md: "row" }}>
-                <MyTextInput
-                  label="Peso (kg)"
-                  name="weightKg"
-                  type="number"
-                  step="0.001"
-                  placeholder="Ex.: 0,500"
-                />
-                <MyTextInput
-                  label="Largura (cm)"
-                  name="widthCm"
-                  type="number"
-                  placeholder="Ex.: 20"
-                />
-                <MyTextInput
-                  label="Altura (cm)"
-                  name="heightCm"
-                  type="number"
-                  placeholder="Ex.: 10"
-                />
-                <MyTextInput
-                  label="Comprimento (cm)"
-                  name="lengthCm"
-                  type="number"
-                  placeholder="Ex.: 30"
-                />
-              </Stack>
+              <Box as="details">
+                <Box as="summary" cursor="pointer" fontWeight="medium">
+                  Peso e medidas do pacote
+                </Box>
+                <Text fontSize="sm" color="orange.700" mt={2}>
+                  Medidas diferentes das reais podem gerar cobrança adicional.
+                </Text>
+                <Stack direction={{ base: "column", md: "row" }}>
+                  <MyTextInput
+                    label="Peso (kg)"
+                    name="weightKg"
+                    type="number"
+                    step="0.001"
+                    placeholder="Ex.: 0,500"
+                  />
+                  <MyTextInput
+                    label="Largura (cm)"
+                    name="widthCm"
+                    type="number"
+                    placeholder="Ex.: 20"
+                  />
+                  <MyTextInput
+                    label="Altura (cm)"
+                    name="heightCm"
+                    type="number"
+                    placeholder="Ex.: 10"
+                  />
+                  <MyTextInput
+                    label="Comprimento (cm)"
+                    name="lengthCm"
+                    type="number"
+                    placeholder="Ex.: 30"
+                  />
+                </Stack>
+              </Box>
             </Stack>
 
             {saveError && (

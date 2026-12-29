@@ -1,5 +1,12 @@
+import { FiMoreHorizontal } from "react-icons/fi";
 import ProductImage from "./ProductImage";
 import {
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
+  Portal,
+  IconButton,
   AlertDialog,
   AlertDialogBody,
   AlertDialogContent,
@@ -64,7 +71,9 @@ export default function CardWithImage({
     } catch (err) {
       const limitReached = !published && err.response?.status === 409;
       errorNotification(
-        limitReached ? "Limite de produtos publicados" : "Publicação não confirmada",
+        limitReached
+          ? "Limite de produtos publicados"
+          : "Publicação não confirmada",
         limitReached
           ? "O plano Grátis permite 10 produtos na vitrine. Pause um deles ou escolha o plano Completo."
           : "Confira a lista de produtos antes de tentar novamente.",
@@ -143,7 +152,10 @@ const ImageSection = ({
 }) => {
   const totalQuantity =
     variations && variations.length > 0
-      ? variations.reduce((acc, variation) => acc + Number(variation.quantity || 0), 0)
+      ? variations.reduce(
+          (acc, variation) => acc + Number(variation.quantity || 0),
+          0,
+        )
       : Number(quantity || 0);
 
   return (
@@ -153,7 +165,9 @@ const ImageSection = ({
         aspectRatio={1}
         maxH="210px"
         objectFit="cover"
-        src={profileImageId ? productsPictureUrl(id, profileImageId) : undefined}
+        src={
+          profileImageId ? productsPictureUrl(id, profileImageId) : undefined
+        }
         alt="Capa do produto"
       />
 
@@ -175,7 +189,7 @@ const ImageSection = ({
         {category}
       </Tag>
 
-      <Tag 
+      <Tag
         colorScheme={published ? "brand" : "orange"}
         position="absolute"
         top={10}
@@ -186,7 +200,8 @@ const ImageSection = ({
         py={1}
         borderRadius="full"
         maxW="calc(100% - 72px)"
-        noOfLines={1}>
+        noOfLines={1}
+      >
         {published ? "Publicado na loja" : "Pausado"}
       </Tag>
 
@@ -232,14 +247,22 @@ const ImageSection = ({
 const ProductDetails = ({ name, price, variations, quantity }) => {
   const hasVariations = variations && variations.length > 0;
   const totalQuantity = hasVariations
-    ? variations.reduce((acc, variation) => acc + Number(variation.quantity || 0), 0)
+    ? variations.reduce(
+        (acc, variation) => acc + Number(variation.quantity || 0),
+        0,
+      )
     : Number(quantity || 0);
 
   const variationPriceText = hasVariations
     ? (() => {
         const prices = variations
           .map((variation) =>
-            parseFloat(String(variation.price || "").replace(".", "").replace(",", ".")))
+            parseFloat(
+              String(variation.price || "")
+                .replace(".", "")
+                .replace(",", "."),
+            ),
+          )
           .filter((variationPrice) => variationPrice > 0);
         if (prices.length === 0) return "R$ 0,00";
 
@@ -312,55 +335,53 @@ const ActionButtons = ({
   onTogglePublication,
 }) => (
   <>
-    <UpdateProductDrawer
-      buttonProps={{
-        size: "sm",
-        colorScheme: "brand",
-        leftIcon: <FiEdit />,
-      }}
-      initialValues={{
-        id,
-        name,
-        description,
-        originalPrice,
-        price,
-        quantity,
-        category,
-        weightKg,
-        widthCm,
-        heightCm,
-        lengthCm,
-        promo,
-        variations,
-      }}
-      productId={id}
-      fetchProducts={fetchProducts}
-    />
-    <Flex direction="row" justify="center" gap={2}>
-      <Button
-        size="sm"
-        width="full"
-        variant="outline"
-        colorScheme={published ? "orange" : "green"}
-        isLoading={isPublicationUpdating}
-        onClick={onTogglePublication}
-        leftIcon={published ? <FiPause /> : <FiPlay />}
-      >
-        {published ? "Pausar" : "Publicar"}
-      </Button>
-      <Button
-        size="sm"
-        margin={0}
-        colorScheme="red"
-        variant="outline"
-        rounded="md"
-        width="full"
-        _hover={{ bg: "red.50" }}
-        onClick={onOpen}
-        leftIcon={<FiTrash2 />}
-      >
-        Apagar
-      </Button>
+    <Flex gap={2} align="center">
+      <UpdateProductDrawer
+        buttonProps={{
+          size: "md",
+          colorScheme: "brand",
+          leftIcon: <FiEdit />,
+        }}
+        initialValues={{
+          id,
+          name,
+          description,
+          originalPrice,
+          price,
+          quantity,
+          category,
+          weightKg,
+          widthCm,
+          heightCm,
+          lengthCm,
+          promo,
+          variations,
+        }}
+        productId={id}
+        fetchProducts={fetchProducts}
+      />
+      <Menu>
+        <MenuButton
+          as={IconButton}
+          aria-label={"Opções de " + name}
+          icon={<FiMoreHorizontal />}
+          variant="outline"
+          isLoading={isPublicationUpdating}
+        />
+        <Portal>
+          <MenuList>
+            <MenuItem
+              icon={published ? <FiPause /> : <FiPlay />}
+              onClick={onTogglePublication}
+            >
+              {published ? "Pausar vendas" : "Publicar"}
+            </MenuItem>
+            <MenuItem icon={<FiTrash2 />} color="red.600" onClick={onOpen}>
+              Excluir produto
+            </MenuItem>
+          </MenuList>
+        </Portal>
+      </Menu>
     </Flex>
     <DeleteAlertDialog
       isOpen={isOpen}
@@ -392,8 +413,8 @@ const DeleteAlertDialog = ({
           Excluir Produto
         </AlertDialogHeader>
         <AlertDialogBody>
-          Tem certeza que deseja excluir {name}? Ele deixará de aparecer na
-          loja e na lista de produtos. Os pedidos anteriores serão mantidos.
+          Tem certeza que deseja excluir {name}? Ele deixará de aparecer na loja
+          e na lista de produtos. Os pedidos anteriores serão mantidos.
         </AlertDialogBody>
         <AlertDialogFooter>
           <Button ref={cancelRef} onClick={onClose}>

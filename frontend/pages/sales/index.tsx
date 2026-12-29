@@ -92,6 +92,7 @@ const Sales = () => {
     if (normalizedStatus === "ENVIADO") return "Enviado";
     if (normalizedStatus === "ENTREGUE") return "Entregue";
     if (normalizedStatus === "RECUSADO") return "Pagamento recusado";
+    if (normalizedStatus === "CANCELANDO") return "Cancelando";
     if (normalizedStatus === "CANCELADO") return "Cancelado";
     return "Aguardando pagamento";
   };
@@ -306,7 +307,11 @@ const Sales = () => {
                         Próximo passo
                       </p>
                       <p className="mt-1 font-medium">
-                        {getNextStep(sale.status)}
+                        {sale.cancellationRefund === "REFUNDED"
+                          ? "Estorno confirmado pelo Mercado Pago."
+                          : sale.status === "CANCELANDO"
+                            ? "Cancelamento em andamento."
+                            : getNextStep(sale.status)}
                       </p>
                       {sale.status === "ENVIADO" && (
                         <OrderReceipt

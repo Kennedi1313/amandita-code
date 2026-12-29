@@ -102,8 +102,8 @@ const SidebarContent = ({ onClose, ...rest }) => {
   }, []);
 
   const administrar = [
-    { name: "Clientes", route: "/dashboard/customers", icon: FiUsers },
     { name: "Produtos", route: "/dashboard/products", icon: FiPackage },
+    { name: "Categorias", route: "/dashboard/categories", icon: FiTag },
     { name: "Avaliações", route: "/dashboard/reviews", icon: FiStar },
   ];
 
@@ -116,7 +116,6 @@ const SidebarContent = ({ onClose, ...rest }) => {
     { name: "Recebimentos", route: "/dashboard/payments", icon: FiCreditCard },
     { name: "Frete", route: "/dashboard/shipping", icon: FiTruck },
     { name: "Plano e cobrança", route: "/dashboard/plan", icon: FiLayers },
-    { name: "Categorias", route: "/dashboard/categories", icon: FiTag },
   ];
   return (
     <Stack
@@ -129,18 +128,12 @@ const SidebarContent = ({ onClose, ...rest }) => {
       overflowY="auto"
       {...rest}
     >
-      <Flex
-        align="center"
-        justify="space-between"
-        px={5}
-        pt={5}
-        pb={4}
-      >
+      <Flex align="center" justify="space-between" px={5} pt={5} pb={4}>
         <HStack spacing={3}>
           <Image
             src="/brand-mark-dark.png"
             alt="KIZI"
-            boxSize="60px"
+            boxSize="42px"
             objectFit="contain"
           />
           <Box>
@@ -156,28 +149,71 @@ const SidebarContent = ({ onClose, ...rest }) => {
       </Flex>
 
       <Stack px={3} gap={1} pt={3} flex="1">
-        <Text px={3} pb={1} fontSize="xs" fontWeight="bold" color="whiteAlpha.500" textTransform="uppercase" letterSpacing="wider">
+        <Text
+          px={3}
+          pb={1}
+          fontSize="xs"
+          fontWeight="bold"
+          color="whiteAlpha.800"
+          textTransform="uppercase"
+          letterSpacing="wider"
+        >
           Visão geral
         </Text>
         <NavItem route="/dashboard" icon={FiHome} onClick={onClose}>
           Início
         </NavItem>
-        <NavItem route="/dashboard/sales" icon={FiShoppingBag} onClick={onClose}>
+        <NavItem
+          route="/dashboard/sales"
+          icon={FiShoppingBag}
+          onClick={onClose}
+        >
           Vendas
         </NavItem>
-        <Text px={3} pt={5} pb={1} fontSize="xs" fontWeight="bold" color="whiteAlpha.500" textTransform="uppercase" letterSpacing="wider">
-          Administrar
+        <NavItem route="/dashboard/customers" icon={FiUsers} onClick={onClose}>
+          Clientes
+        </NavItem>
+        <Text
+          px={3}
+          pt={5}
+          pb={1}
+          fontSize="xs"
+          fontWeight="bold"
+          color="whiteAlpha.800"
+          textTransform="uppercase"
+          letterSpacing="wider"
+        >
+          Catálogo
         </Text>
         {administrar.map((link) => (
-          <NavItem key={link.name} route={link.route} icon={link.icon} onClick={onClose}>
+          <NavItem
+            key={link.name}
+            route={link.route}
+            icon={link.icon}
+            onClick={onClose}
+          >
             {link.name}
           </NavItem>
         ))}
-        <Text px={3} pt={5} pb={1} fontSize="xs" fontWeight="bold" color="whiteAlpha.500" textTransform="uppercase" letterSpacing="wider">
+        <Text
+          px={3}
+          pt={5}
+          pb={1}
+          fontSize="xs"
+          fontWeight="bold"
+          color="whiteAlpha.800"
+          textTransform="uppercase"
+          letterSpacing="wider"
+        >
           Configurações
         </Text>
         {configuracao.map((link) => (
-          <NavItem key={link.name} route={link.route} icon={link.icon} onClick={onClose}>
+          <NavItem
+            key={link.name}
+            route={link.route}
+            icon={link.icon}
+            onClick={onClose}
+          >
             {link.name}
           </NavItem>
         ))}
@@ -194,7 +230,7 @@ const SidebarContent = ({ onClose, ...rest }) => {
           variant="outline"
           borderColor="whiteAlpha.300"
           color="white"
-          _hover={{ bg: "whiteAlpha.100", borderColor: "whiteAlpha.500" }}
+          _hover={{ bg: "whiteAlpha.100", borderColor: "whiteAlpha.800" }}
           justifyContent="flex-start"
           aria-label="Falar com o suporte humano grátis pelo WhatsApp"
         >
@@ -217,18 +253,38 @@ const SidebarContent = ({ onClose, ...rest }) => {
             Ver loja
           </Button>
         )}
-          <HStack
+        <HStack
           borderTop="1px solid"
           borderColor="whiteAlpha.200"
           pt={4}
           spacing={3}
         >
-          <Link as={RouterLink} to="/dashboard/profile" flex="1" minW={0} _hover={{ textDecoration: "none" }}>
+          <Link
+            as={RouterLink}
+            to="/dashboard/profile"
+            flex="1"
+            minW={0}
+            _hover={{ textDecoration: "none" }}
+          >
             <HStack spacing={3}>
-              <Avatar name={customer?.username || "Lojista"} size="sm" bg="brand.600" color="white" />
+              <Avatar
+                name={customer?.username || "Lojista"}
+                size="sm"
+                bg="brand.600"
+                color="white"
+              />
               <Box minW={0}>
-                <Text fontSize="sm" fontWeight="semibold" noOfLines={1} color="white">{customer?.username || "Sua conta"}</Text>
-                <Text fontSize="xs" color="whiteAlpha.600">Meu perfil</Text>
+                <Text
+                  fontSize="sm"
+                  fontWeight="semibold"
+                  noOfLines={1}
+                  color="white"
+                >
+                  {customer?.username || "Sua conta"}
+                </Text>
+                <Text fontSize="xs" color="whiteAlpha.600">
+                  Meu perfil
+                </Text>
               </Box>
             </HStack>
           </Link>

@@ -1,75 +1,137 @@
+import { useState } from "react";
 import {
-  Alert,
-  AlertIcon,
-  Badge,
   Box,
+  Button,
+  Flex,
   FormLabel,
+  Input,
   Select,
-  Stack,
   Text,
 } from "@chakra-ui/react";
 import { useField } from "formik";
-import { getCategoryPathLabel } from "../../utils/categoryTree.js";
+import {
+  flattenCategoryTree,
+  getCategoryPathLabel,
+} from "../../utils/categoryTree.js";
+import { createCategory } from "../../services/client.js";
 
-const CategorySelect = ({ categories }) => {
-  const [field, meta] = useField("category");
-  const selectedCategory = categories.find(
-    (category) => category.path.split("/").pop() === field.value,
-  );
-
+export default function CategorySelect({ categories, setCategories }) {
+  const [field, meta, helpers] = useField("category");
+  const [name, setName] = useState(null);
+  const [inside, setInside] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const rows = flattenCategoryTree(categories);
+  async function create() {
+    if (!name?.trim() || busy) return;
+    setBusy(true);
+    try {
+      const { data } = await createCategory({
+        name: name.trim(),
+        parentId: Number(inside) || null,
+      });
+      setCategories((old) => [...old, data]);
+      helpers.setValue(data.path.split("/").pop());
+      setName(null);
+      setInside("");
+      setError("");
+    } catch (e) {
+      setError(
+        e.response?.data?.message || "Não foi possível criar a categoria.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Box>
-      <FormLabel htmlFor="category">Categoria do produto</FormLabel>
+      <Flex justify="space-between" align="center" mb={2}>
+        <FormLabel htmlFor="product-category" mb={0}>
+          Categoria
+        </FormLabel>
+        {name === null && (
+          <Button
+            variant="link"
+            colorScheme="brand"
+            type="button"
+            onClick={() => setName("")}
+          >
+            + Nova categoria
+          </Button>
+        )}
+      </Flex>
       <Select
         {...field}
-        id="category"
-        placeholder="Selecione onde o produto ficará na loja"
-        borderColor="#e4f2d5"
-        focusBorderColor="#1f633c"
+        id="product-category"
+        placeholder="Escolha uma categoria"
+        isDisabled={name !== null}
       >
-        {categories.map((category) => (
-          <option
-            key={category.id}
-            value={category.path.split("/").pop()}
-          >
-            {getCategoryPathLabel(category, categories)}
+        {rows.map(({ category: c }) => (
+          <option key={c.id} value={c.path.split("/").pop()}>
+            {getCategoryPathLabel(c, categories)}
           </option>
         ))}
       </Select>
-
-      {meta.touched && meta.error ? (
-        <Alert status="error" mt={2} rounded="md">
-          <AlertIcon />
-          {meta.error}
-        </Alert>
-      ) : null}
-
-      {selectedCategory ? (
-        <Alert status="info" mt={3} rounded="md" alignItems="flex-start">
-          <AlertIcon mt={1} />
-          <Stack spacing={1}>
-            <Stack direction="row" align="center" flexWrap="wrap">
-              <Text fontWeight="semibold">Caminho na loja:</Text>
-              {selectedCategory.parentId ? (
-                <Badge colorScheme="purple">Subcategoria</Badge>
-              ) : (
-                <Badge colorScheme="green">Categoria principal</Badge>
-              )}
-            </Stack>
-            <Text>{getCategoryPathLabel(selectedCategory, categories)}</Text>
-            <Text fontSize="sm" color="gray.600">
-              O produto será encontrado dentro deste caminho de categorias.
-            </Text>
-          </Stack>
-        </Alert>
-      ) : (
-        <Text mt={2} fontSize="sm" color="gray.600">
-          A lista mostra o caminho completo. Exemplo: Roupas › Camisetas ›
-          Feminina.
+      {name !== null && (
+        <Box mt={2} p={3} bg="gray.50" borderRadius="lg">
+          <Input
+            bg="white"
+            autoFocus
+            aria-label="Nome da categoria"
+            placeholder="Nome da categoria"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void create();
+              }
+            }}
+          />
+          <Select
+            bg="white"
+            mt={2}
+            aria-label="Criar dentro de"
+            value={inside}
+            onChange={(e) => setInside(e.target.value)}
+          >
+            <option value="">Nível principal</option>
+            {rows.map(({ category: c }) => (
+              <option key={c.id} value={c.id}>
+                Dentro de {getCategoryPathLabel(c, categories)}
+              </option>
+            ))}
+          </Select>
+          <Flex justify="end" mt={2}>
+            <Button
+              type="button"
+              variant="ghost"
+              isDisabled={busy}
+              onClick={() => {
+                setName(null);
+                setError("");
+                setInside("");
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              colorScheme="brand"
+              isDisabled={!name.trim()}
+              isLoading={busy}
+              onClick={create}
+            >
+              Criar
+            </Button>
+          </Flex>
+        </Box>
+      )}
+      {(error || (meta.touched && meta.error)) && (
+        <Text color="red.700" role="alert">
+          {error || meta.error}
         </Text>
       )}
     </Box>
   );
-};
-
-export default CategorySelect;
+}

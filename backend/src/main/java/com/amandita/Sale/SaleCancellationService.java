@@ -1,0 +1,193 @@
+package com.amandita.Sale;
+
+import com.amandita.store.MelhorEnvioShipmentService;
+import com.amandita.store.MercadoPagoOAuthService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import java.math.BigDecimal;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+public class SaleCancellationService {
+    private static final Logger log = LoggerFactory.getLogger(SaleCancellationService.class);
+    private final SaleRepository sales;
+    private final MercadoPagoOAuthService payments;
+    private final MelhorEnvioShipmentService shipping;
+    private final TransactionTemplate tx;
+    private final JdbcTemplate db;
+    private final boolean sandbox;
+
+    public SaleCancellationService(SaleRepository sales, MercadoPagoOAuthService payments,
+                                   MelhorEnvioShipmentService shipping, TransactionTemplate tx,
+                                   JdbcTemplate db, @Value("${mercadopago.sandbox:false}") boolean sandbox) {
+        this.sales = sales;
+        this.payments = payments;
+        this.shipping = shipping;
+        this.tx = tx;
+        this.db = db;
+        this.sandbox = sandbox;
+    }
+
+    public record Result(String status, String label, String refund, Boolean restock) {
+        static Result from(Sale s) {
+            return new Result(s.getStatus(), s.getCancellationLabel(),
+                    s.getCancellationRefund(), s.getCancellationRestock());
+        }
+    }
+
+    private Sale locked(Long store, Long id) {
+        return sales.findByIdForUpdate(id)
+                .filter(s -> store != null && store.equals(s.getStore().getId()))
+                .orElseThrow(() -> new IllegalArgumentException("Pedido não encontrado."));
+    }
+
+    static void requireEligible(Sale sale) {
+        if (!Set.of("APROVADO", "PREPARANDO").contains(sale.getStatus())
+                || !"MERCADO_PAGO".equals(sale.getPaymentMethod())
+                || !sale.isStockDecremented()
+                || sale.getPaymentId() == null || !sale.getPaymentId().matches("[0-9]+")) {
+            throw new IllegalArgumentException("Só é possível cancelar vendas pagas antes do envio.");
+        }
+        if (sale.getMelhorEnvioShipmentId() == null &&
+                (sale.getMelhorEnvioOrderId() != null ||
+                "CHECKOUT_PENDING".equals(sale.getMelhorEnvioOperationStatus()))) {
+            throw new IllegalArgumentException("Finalize a emissão da etiqueta pendente antes de cancelar.");
+        }
+    }
+
+    public Result cancel(Long store, Long id, Boolean restock) {
+        synchronized (shipping.orderLock(id)) {
+            // Commit the decision before calling providers. Subsequent attempts reuse it.
+            Sale order = tx.execute(txStatus -> {
+                Sale sale = locked(store, id);
+                if (sale.getCancellationRestock() == null) {
+                    if (restock == null) throw new IllegalArgumentException("Cancelamento não iniciado.");
+                    requireEligible(sale);
+                    sale.beginCancellation(restock);
+                }
+                if ("CANCELANDO".equals(sale.getStatus()) || "REQUESTED".equals(sale.getCancellationLabel())) {
+                    sale.recordCancellationAttempt();
+                }
+                return sale;
+            });
+            if ("CANCELADO".equals(order.getStatus())) {
+                if ("REQUESTED".equals(order.getCancellationLabel())) reconcileLabel(store, id);
+                return result(store, id);
+            }
+
+            String path = "/v1/payments/" + order.getPaymentId();
+            String step = "verify-payment";
+            try {
+                JsonNode payment = readPayment(order, path);
+                if ("PENDING".equals(order.getCancellationLabel())) {
+                    step = "cancel-label";
+                    String state = shipping.cancelUnposted(order, false);
+                    tx.executeWithoutResult(t -> {
+                        Sale sale = locked(store, id);
+                        sale.setCancellationLabel(state);
+                        sale.setMelhorEnvioLabelUrl(null);
+                    });
+                }
+                if ("approved".equals(payment.path("status").asText())) {
+                    step = "refund";
+                    payments.requestMerchantApi(store, path + "/refunds", "POST",
+                            JsonNodeFactory.instance.objectNode(), "kizi-full-" + order.getPaymentId());
+                    step = "verify-refund";
+                    payment = readPayment(order, path);
+                }
+                if (fullyRefunded(payment)) {
+                    step = "restore-stock";
+                    tx.executeWithoutResult(t -> {
+                        Sale sale = locked(store, id);
+                        if (!"CANCELANDO".equals(sale.getStatus())) return;
+                        if (Boolean.TRUE.equals(sale.getCancellationRestock()) && sale.isStockDecremented()) {
+                            for (SaleItem item : sale.getSaleItems()) restore(store, item);
+                        }
+                        sale.completeCancellation();
+                    });
+                }
+            } catch (RuntimeException e) {
+                // Do not leak upstream payloads or discard a possibly successful charge reversal.
+                int code = e instanceof MercadoPagoOAuthService.MercadoPagoApiException mp
+                        ? mp.getStatusCode() : 0;
+                log.warn("Cancellation pending order={} step={} cause={} http={}",
+                        id, step, e.getClass().getSimpleName(), code);
+            }
+            return result(store,id);
+        }
+    }
+
+    private Result result(Long store, Long id) {
+        return tx.execute(t -> Result.from(locked(store,id)));
+    }
+
+    private void reconcileLabel(Long store, Long id) {
+        Sale order = tx.execute(t -> locked(store,id));
+        String status = shipping.cancelUnposted(order, true);
+        if ("CANCELED".equals(status)) {
+            tx.executeWithoutResult(t -> {
+                Sale sale = locked(store,id);
+                sale.setCancellationLabel(status);
+                sale.setMelhorEnvioStatus("canceled");
+            });
+        }
+    }
+
+    private JsonNode readPayment(Sale order, String path) {
+        JsonNode payment = payments.requestMerchantApi(order.getStore().getId(), path, "GET", null, null);
+        verifyPayment(order, payment, sandbox);
+        return payment;
+    }
+
+    static void verifyPayment(Sale order, JsonNode p, boolean sandbox) {
+        String status = p.path("status").asText();
+        if (!order.getPaymentId().equals(p.path("id").asText())
+                || !order.getId().toString().equals(p.path("external_reference").asText())
+                || !"BRL".equals(p.path("currency_id").asText())
+                || !p.path("transaction_amount").isNumber()
+                || !p.path("live_mode").isBoolean() || p.path("live_mode").asBoolean() == sandbox
+                || !Set.of("approved", "refunded").contains(status)
+                || ("approved".equals(status) && p.path("transaction_amount_refunded").decimalValue().signum() != 0)
+                || p.path("transaction_amount").decimalValue().movePointRight(2)
+                    .compareTo(BigDecimal.valueOf(order.getTotalPrice())) != 0) {
+            throw new IllegalStateException("Confira o pagamento no Mercado Pago.");
+        }
+    }
+
+    static boolean fullyRefunded(JsonNode p) {
+        return "refunded".equals(p.path("status").asText())
+                && p.path("transaction_amount_refunded").isNumber()
+                && p.path("transaction_amount_refunded").decimalValue()
+                   .compareTo(p.path("transaction_amount").decimalValue()) == 0;
+    }
+
+    private void restore(Long store, SaleItem item) {
+        int rows = item.getVariation() != null
+                ? db.update("""
+                    UPDATE product_variation v SET quantity = v.quantity + ?
+                    FROM product p WHERE v.id = ? AND p.id = v.product_id
+                    AND p.id = ? AND p.store_id = ?
+                    """, item.getQuantity(), item.getVariation().getId(), item.getProduct().getId(), store)
+                : db.update("UPDATE product SET quantity = quantity + ? WHERE id = ? AND store_id = ?",
+                        item.getQuantity(), item.getProduct().getId(), store);
+        if (rows != 1) throw new IllegalStateException("Estoque não localizado.");
+    }
+
+    @Scheduled(fixedDelayString = "PT3M")
+    public void resume() {
+        for (Object[] row : sales.pendingCancellations()) {
+            try {
+                cancel(((Number) row[1]).longValue(), ((Number) row[0]).longValue(), null);
+            } catch (RuntimeException e) {
+                log.warn("Could not reconcile cancellation {}", row[0]);
+            }
+        }
+    }
+}

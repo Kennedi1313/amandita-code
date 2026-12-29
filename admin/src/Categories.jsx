@@ -1,23 +1,32 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
-  Alert,
-  AlertIcon,
-  Badge,
   Box,
   Button,
-  Divider,
   Flex,
   FormLabel,
-  Grid,
-  Icon,
+  IconButton,
   Input,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
   Select,
   SimpleGrid,
   Spinner,
-  Stack,
   Text,
+  Portal,
 } from "@chakra-ui/react";
-import { FiCheck, FiEdit2, FiPlus, FiTag, FiTrash, FiX } from "react-icons/fi";
+import {
+  FiChevronDown,
+  FiChevronRight,
+  FiEdit2,
+  FiMoreHorizontal,
+  FiPlus,
+  FiTrash,
+  FiFolder,
+  FiMove,
+  FiPackage,
+} from "react-icons/fi";
 import SidebarWithHeader from "./components/shared/SideBar.jsx";
 import PageHeader from "./components/shared/PageHeader.jsx";
 import {
@@ -36,425 +45,384 @@ import {
   getCategoryPathLabel,
 } from "./utils/categoryTree.js";
 
-const EMPTY_DEFAULTS = {
-  weightKg: "",
-  widthCm: "",
-  heightCm: "",
-  lengthCm: "",
+const measures = {
+  weightKg: "Peso (kg)",
+  widthCm: "Largura (cm)",
+  heightCm: "Altura (cm)",
+  lengthCm: "Comprimento (cm)",
 };
 
-const DEFAULT_FIELDS = [
-  ["weightKg", "Peso (kg)"],
-  ["widthCm", "Largura (cm)"],
-  ["heightCm", "Altura (cm)"],
-  ["lengthCm", "Comprimento (cm)"],
-];
-
-const defaultsPayload = (defaults) => Object.fromEntries(
-  Object.entries(defaults).map(([key, value]) => [
-    key,
-    value === "" ? null : Number(value),
-  ]),
-);
-
-const Categories = () => {
-  const [categories, setCategories] = useState([]);
-  const [newCategoryName, setNewCategoryName] = useState("");
-  const [newParentId, setNewParentId] = useState("");
-  const [newDefaults, setNewDefaults] = useState(EMPTY_DEFAULTS);
+export default function Categories() {
+  const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editingId, setEditingId] = useState(null);
-  const [editingName, setEditingName] = useState("");
-  const [editingParentId, setEditingParentId] = useState("");
-  const [editingDefaults, setEditingDefaults] = useState(EMPTY_DEFAULTS);
+  const [failed, setFailed] = useState(false);
+  const [collapsed, setCollapsed] = useState(new Set());
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(null);
+  const [over, setOver] = useState(null);
+  const [search, setSearch] = useState("");
 
-  const fetchCategories = async () => {
+  async function load() {
+    setLoading(true);
     try {
-      const response = await getCategories();
-      setCategories(response.data || []);
-    } catch (err) {
-      errorNotification(
-        err.code || "Erro",
-        err.response?.data?.message || "Falha ao carregar categorias",
-      );
+      setList((await getCategories()).data);
+      setFailed(false);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
-  };
-
+  }
   useEffect(() => {
-    fetchCategories();
+    load();
   }, []);
 
-  const handleAddCategory = async () => {
-    if (!newCategoryName.trim()) return;
-
-    try {
-      const response = await createCategory({
-        name: newCategoryName.trim(),
-        parentId: newParentId ? Number(newParentId) : null,
-        ...defaultsPayload(newDefaults),
-      });
-      setCategories((current) => [...current, response.data]);
-      setNewCategoryName("");
-      setNewParentId("");
-      setNewDefaults(EMPTY_DEFAULTS);
-      successNotification("Categoria criada", "A vitrine já usa essa categoria.");
-    } catch (err) {
-      errorNotification(
-        err.code || "Erro",
-        err.response?.data?.message || "Falha ao criar categoria",
-      );
+  const rows = flattenCategoryTree(list);
+  const query = search.trim().toLocaleLowerCase("pt-BR");
+  const hidden = new Set();
+  const visible = rows.filter(({ category: c }) => {
+    if (query)
+      return getCategoryPathLabel(c, list)
+        .toLocaleLowerCase("pt-BR")
+        .includes(query);
+    if (hidden.has(c.parentId) || collapsed.has(c.parentId)) {
+      hidden.add(c.id);
+      return false;
     }
-  };
-
-  const handleDeleteCategory = async (categoryId) => {
-    try {
-      setCategories((current) =>
-        current.filter((category) => category.id !== categoryId),
-      );
-      await deleteCategory(categoryId);
-      successNotification("Categoria removida", "Ela não aparece mais no menu.");
-    } catch (err) {
-      fetchCategories();
-      errorNotification(
-        err.code || "Erro",
-        err.response?.data?.message || "Falha ao remover categoria",
-      );
-    }
-  };
-
-  const handleUpdateCategory = async (categoryId) => {
-    if (!editingName.trim()) return;
-
-    try {
-      const response = await updateCategory(categoryId, {
-        name: editingName.trim(),
-        parentId: editingParentId ? Number(editingParentId) : 0,
-        ...defaultsPayload(editingDefaults),
-      });
-      setCategories((current) => current.map((category) =>
-        category.id === categoryId ? response.data : category,
-      ));
-      setEditingId(null);
-      setEditingName("");
-      successNotification("Categoria atualizada", "Os produtos também foram atualizados.");
-    } catch (err) {
-      errorNotification(
-        err.code || "Erro",
-        err.response?.data?.message || "Falha ao atualizar categoria",
-      );
-    }
-  };
-
-  const newParent = categories.find(
-    (category) => String(category.id) === String(newParentId),
-  );
-  const newCategoryPath = [
-    newParent ? getCategoryPathLabel(newParent, categories) : null,
-    newCategoryName.trim() || "Nova categoria",
-  ].filter(Boolean).join(" › ");
-
-  if (loading) {
-    return (
-      <SidebarWithHeader>
-        <Spinner
-          thickness="4px"
-          speed="0.65s"
-          emptyColor="gray.200"
-          color="#1f633c"
-          size="xl"
-        />
-      </SidebarWithHeader>
-    );
+    return true;
+  });
+  const toggle = (id, expand = false) =>
+    setCollapsed((old) => {
+      const next = new Set(old);
+      if (expand || next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  function begin(mode, category = {}) {
+    setSearch("");
+    setDraft({ ...category, mode });
+    if (category.parentId) toggle(category.parentId, true);
   }
-
+  const allowed = (item, target) =>
+    item &&
+    item.id !== target &&
+    !getCategoryDescendantIds(item.id, list).has(String(target));
+  async function save(item) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (item.mode === "delete") {
+        await deleteCategory(item.id);
+      } else {
+        const payload = {
+          name: item.name.trim(),
+          parentId: Number(item.parentId) || (item.id ? 0 : null),
+          ...Object.fromEntries(
+            Object.keys(measures).map((key) => [
+              key,
+              item[key] === "" || item[key] == null ? null : Number(item[key]),
+            ]),
+          ),
+        };
+        if (item.id) await updateCategory(item.id, payload);
+        else await createCategory(payload);
+        if (item.parentId) toggle(Number(item.parentId), true);
+      }
+      setDraft(null);
+      setSearch("");
+      successNotification(
+        item.mode === "delete" ? "Categoria excluída" : "Categoria salva",
+      );
+      await load();
+    } catch (e) {
+      errorNotification(
+        "Não foi possível salvar",
+        e.response?.data?.message || "Tente novamente.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  function dropProps(target) {
+    if (!allowed(drag, target) || (drag.parentId || 0) === target) return {};
+    return {
+      onDragOver: (e) => {
+        e.preventDefault();
+        setOver(target);
+      },
+      onDrop: (e) => {
+        e.preventDefault();
+        setOver(null);
+        setDrag(null);
+        void save({ ...drag, parentId: target });
+      },
+      bg: over === target ? "green.50" : undefined,
+    };
+  }
+  const editor = draft && (
+    <Box
+      as="form"
+      bg="gray.50"
+      borderRadius="lg"
+      p={3}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(draft);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !busy) setDraft(null);
+      }}
+    >
+      {draft.mode === "delete" ? (
+        <Text>Excluir “{draft.name}”?</Text>
+      ) : draft.mode === "move" ? (
+        <FormLabel>
+          Mover “{draft.name}” para
+          <Select
+            mt={2}
+            autoFocus
+            bg="white"
+            value={draft.parentId || ""}
+            onChange={(e) => setDraft({ ...draft, parentId: e.target.value })}
+          >
+            <option value="">Nível principal</option>
+            {rows
+              .filter(({ category: c }) => allowed(draft, c.id))
+              .map(({ category: c }) => (
+                <option key={c.id} value={c.id}>
+                  {getCategoryPathLabel(c, list)}
+                </option>
+              ))}
+          </Select>
+        </FormLabel>
+      ) : draft.mode === "package" ? (
+        <>
+          <Text fontWeight="semibold" mb={3}>
+            Pacote padrão · {draft.name}
+          </Text>
+          <SimpleGrid columns={{ base: 2, md: 4 }} gap={3}>
+            {Object.entries(measures).map(([key, label]) => (
+              <FormLabel key={key} m={0} fontSize="sm">
+                {label}
+                <Input
+                  mt={1}
+                  type="number"
+                  min="0"
+                  step="any"
+                  bg="white"
+                  value={draft[key] ?? ""}
+                  onChange={(e) =>
+                    setDraft({ ...draft, [key]: e.target.value })
+                  }
+                />
+              </FormLabel>
+            ))}
+          </SimpleGrid>
+        </>
+      ) : (
+        <Input
+          autoFocus
+          required
+          bg="white"
+          aria-label="Nome da categoria"
+          placeholder={
+            draft.parentId ? "Nome da subcategoria" : "Nome da categoria"
+          }
+          value={draft.name || ""}
+          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+        />
+      )}
+      <Flex mt={3} gap={2} justify="flex-end">
+        <Button
+          type="button"
+          variant="ghost"
+          isDisabled={busy}
+          onClick={() => setDraft(null)}
+        >
+          Cancelar
+        </Button>
+        <Button
+          type="submit"
+          colorScheme={draft.mode === "delete" ? "red" : "brand"}
+          isLoading={busy}
+          isDisabled={draft.mode !== "delete" && !draft.name?.trim()}
+        >
+          {{ delete: "Excluir", move: "Mover", add: "Criar" }[draft.mode] ||
+            "Salvar"}
+        </Button>
+      </Flex>
+    </Box>
+  );
   return (
     <SidebarWithHeader>
-      <Box maxW="7xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
-        <Stack spacing={6}>
-          <PageHeader
-            title="Categorias"
-            description="Organize as categorias da sua loja."
-          />
-
-          <Box
-            border="1px solid"
-            borderColor="gray.100"
-            borderRadius="lg"
-            bg="white"
-            p={{ base: 3, md: 5 }}
+      <Box maxW="5xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
+        <PageHeader title="Categorias">
+          <Button
+            leftIcon={<FiPlus />}
+            colorScheme="brand"
+            isDisabled={!!draft || busy || failed || loading}
+            onClick={() => begin("add")}
           >
-            <Stack spacing={4}>
-              <Text fontWeight="bold" fontSize="lg">Nova categoria</Text>
-              <SimpleGrid columns={{ base: 1, md: "1fr 1fr auto" }} spacing={3}>
-                <Input
-                  value={newCategoryName}
-                  placeholder="Nome da categoria"
-                  aria-label="Nome da categoria"
-                  onChange={(event) => setNewCategoryName(event.target.value)}
-                  focusBorderColor="#1f633c"
-                />
-                <Box>
-                  <FormLabel mb={1} fontSize="sm" htmlFor="new-category-parent">
-                    Categoria pai
-                  </FormLabel>
-                  <Select
-                    id="new-category-parent"
-                    value={newParentId}
-                    onChange={(event) => setNewParentId(event.target.value)}
-                    focusBorderColor="#1f633c"
-                  >
-                    <option value="">Sem pai (principal)</option>
-                    {flattenCategoryTree(categories).map(({ category }) => (
-                      <option key={category.id} value={category.id}>
-                        {getCategoryPathLabel(category, categories)}
-                      </option>
-                    ))}
-                  </Select>
-                </Box>
-                <Button
-                  leftIcon={<FiPlus />}
-                  colorScheme="brand"
-                  onClick={handleAddCategory}
-                  isDisabled={!newCategoryName.trim()}
+            Nova categoria
+          </Button>
+        </PageHeader>
+        {list.length > 6 && (
+          <Input
+            type="search"
+            bg="white"
+            mb={3}
+            placeholder="Buscar categoria"
+            aria-label="Buscar categoria"
+            value={search}
+            isDisabled={!!draft}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        )}
+        <Box
+          borderWidth="1px"
+          borderRadius="xl"
+          bg="white"
+          p={{ base: 2, md: 4 }}
+        >
+          {loading ? (
+            <Spinner />
+          ) : failed ? (
+            <Button onClick={load}>Tentar novamente</Button>
+          ) : (
+            <>
+              {drag && (
+                <Box
+                  {...dropProps(0)}
+                  p={3}
+                  borderWidth={1}
+                  borderStyle="dashed"
                 >
-                  Adicionar
-                </Button>
-              </SimpleGrid>
-
-              <Alert status="info" rounded="md" py={2}>
-                <AlertIcon />
-                <Stack spacing={0}>
-                  <Text fontSize="xs" color="gray.600">CAMINHO NA LOJA</Text>
-                  <Text fontWeight="semibold">{newCategoryPath}</Text>
-                </Stack>
-              </Alert>
-
-              <Divider />
-              <Text fontSize="sm" color="gray.600">
-                Padrão de envio <Text as="span" color="gray.400">(opcional)</Text>
-              </Text>
-              <SimpleGrid columns={{ base: 2, md: 4 }} spacing={2}>
-                {DEFAULT_FIELDS.map(([key, label]) => (
-                  <Input
-                    key={key}
-                    type="number"
-                    step={key === "weightKg" ? "0.001" : "1"}
-                    placeholder={label}
-                    aria-label={label}
-                    value={newDefaults[key]}
-                    onChange={(event) => setNewDefaults({
-                      ...newDefaults,
-                      [key]: event.target.value,
-                    })}
-                  />
-                ))}
-              </SimpleGrid>
-            </Stack>
-          </Box>
-
-          <Stack spacing={2}>
-            {categories.length === 0 ? (
-              <Box
-                border="1px solid"
-                borderColor="gray.100"
-                borderRadius="lg"
-                bg="white"
-                p={8}
-                textAlign="center"
-              >
-                <Icon as={FiTag} boxSize={8} color="#1f633c" />
-                <Text mt={3} fontWeight="bold">Nenhuma categoria cadastrada</Text>
-              </Box>
-            ) : (
-              flattenCategoryTree(categories).map(({ category, depth }) => {
-                const categoryId = String(category.id);
-                const parent = categories.find(
-                  (item) => String(item.id) === String(category.parentId),
+                  Nível principal
+                </Box>
+              )}
+              {draft?.mode === "add" && !draft.parentId && editor}
+              {!visible.length && !draft && (
+                <Text p={5} color="gray.500">
+                  {query ? "Nenhum resultado" : "Nenhuma categoria"}
+                </Text>
+              )}
+              {visible.map(({ category: c, depth }) => {
+                const hasChildren = list.some(
+                  (child) => child.parentId === c.id,
                 );
-                const childCount = categories.filter(
-                  (item) => String(item.parentId) === categoryId,
-                ).length;
-                const descendantIds = getCategoryDescendantIds(category.id, categories);
-                const canBeParent = categories.filter((item) =>
-                  String(item.id) !== categoryId
-                  && !descendantIds.has(String(item.id)),
-                );
-                const selectedEditParent = categories.find(
-                  (item) => String(item.id) === String(editingParentId),
-                );
-                const editPreview = [
-                  selectedEditParent
-                    ? getCategoryPathLabel(selectedEditParent, categories)
-                    : null,
-                  editingName.trim() || category.name,
-                ].filter(Boolean).join(" › ");
-
+                const expanded = query || !collapsed.has(c.id);
+                const active =
+                  draft?.id === c.id ||
+                  (draft?.mode === "add" && draft.parentId === c.id);
                 return (
-                  <Grid
-                    key={category.id}
-                    templateColumns={{ base: "1fr", md: "minmax(180px, 1fr) auto" }}
-                    gap={3}
-                    alignItems="center"
-                    border="1px solid"
-                    borderColor="gray.100"
-                    borderLeftWidth={depth ? "4px" : "1px"}
-                    borderLeftColor={depth ? "purple.200" : "gray.100"}
-                    borderRadius="md"
-                    bg="white"
-                    p={3}
-                    ml={{ base: 0, md: `${depth * 20}px` }}
-                  >
-                    {editingId === category.id ? (
-                      <Stack spacing={3}>
-                        <Input
-                          size="sm"
-                          value={editingName}
-                          onChange={(event) => setEditingName(event.target.value)}
-                          aria-label="Nome da categoria"
-                          autoFocus
-                        />
-                        <Box>
-                          <FormLabel mb={1} fontSize="sm" htmlFor={`parent-${category.id}`}>
-                            Categoria pai
-                          </FormLabel>
-                          <Select
-                            id={`parent-${category.id}`}
-                            size="sm"
-                            value={editingParentId}
-                            onChange={(event) => setEditingParentId(event.target.value)}
-                          >
-                            <option value="">Sem pai (principal)</option>
-                            {flattenCategoryTree(canBeParent).map(({ category: option }) => (
-                              <option key={option.id} value={option.id}>
-                                {getCategoryPathLabel(option, categories)}
-                              </option>
-                            ))}
-                          </Select>
-                        </Box>
-                        <Alert status="info" rounded="md" py={2}>
-                          <AlertIcon />
-                          <Stack spacing={0}>
-                            <Text fontSize="xs" color="gray.600">CAMINHO NA LOJA</Text>
-                            <Text fontWeight="semibold">{editPreview}</Text>
-                          </Stack>
-                        </Alert>
-                        <SimpleGrid columns={2} spacing={1}>
-                          {DEFAULT_FIELDS.map(([key, label]) => (
-                            <Input
-                              key={key}
-                              size="sm"
-                              type="number"
-                              placeholder={label}
-                              aria-label={label}
-                              value={editingDefaults[key] ?? ""}
-                              onChange={(event) => setEditingDefaults({
-                                ...editingDefaults,
-                                [key]: event.target.value,
-                              })}
-                            />
-                          ))}
-                        </SimpleGrid>
-                      </Stack>
-                    ) : (
-                      <Stack
-                        spacing={1}
-                        pl={{ base: 0, md: depth ? 2 : 0 }}
-                        minW={0}
-                      >
-                        <Flex gap={2} align="center" flexWrap="wrap">
-                          <Text fontWeight="semibold">{category.name}</Text>
-                          <Badge colorScheme={parent ? "purple" : "green"}>
-                            {parent ? "Subcategoria" : "Principal"}
-                          </Badge>
-                          {childCount > 0 && (
-                            <Badge colorScheme="gray">
-                              {childCount} {childCount === 1 ? "filha" : "filhas"}
-                            </Badge>
-                          )}
-                        </Flex>
-                        <Text color="gray.500" fontSize="sm" noOfLines={2}>
-                          {getCategoryPathLabel(category, categories)}
-                        </Text>
-                      </Stack>
-                    )}
-
-                    <Flex
-                      direction="row"
-                      justify="space-between"
-                      align="center"
-                      w="100%"
-                      gap={1}
-                    >
-                      {editingId === category.id ? (
-                        <>
-                          <Button
-                            size="sm"
-                            colorScheme="green"
-                            variant="ghost"
-                            leftIcon={<FiCheck />}
-                            onClick={() => handleUpdateCategory(category.id)}
-                          >
-                            Salvar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            leftIcon={<FiX />}
-                            onClick={() => {
-                              setEditingId(null);
-                              setEditingName("");
-                            }}
-                          >
-                            Cancelar
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          size="sm"
-                          colorScheme="brand"
-                          variant="ghost"
-                          leftIcon={<FiEdit2 />}
-                          onClick={() => {
-                            setEditingId(category.id);
-                            setEditingName(category.name);
-                            setEditingParentId(category.parentId ? String(category.parentId) : "");
-                            setEditingDefaults({
-                              weightKg: category.weightKg ?? "",
-                              widthCm: category.widthCm ?? "",
-                              heightCm: category.heightCm ?? "",
-                              lengthCm: category.lengthCm ?? "",
-                            });
-                          }}
-                        >
-                          Editar
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        colorScheme="red"
-                        variant="ghost"
-                        leftIcon={<FiTrash />}
-                        display={{
-                          base: editingId === category.id ? "none" : "inline-flex",
-                          md: "inline-flex",
+                  <Fragment key={c.id}>
+                    <Box borderBottomWidth="1px" borderColor="gray.100">
+                      <Flex
+                        align="center"
+                        py={2}
+                        pl={{
+                          base: Math.min(depth, 4) * 3,
+                          md: Math.min(depth, 12) * 6,
                         }}
-                        isDisabled={editingId === category.id}
-                        onClick={() => handleDeleteCategory(category.id)}
+                        draggable={!draft && !busy}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/plain", String(c.id));
+                          setDrag(c);
+                        }}
+                        onDragEnd={() => {
+                          setDrag(null);
+                          setOver(null);
+                        }}
+                        {...dropProps(c.id)}
                       >
-                        Remover
-                      </Button>
-                    </Flex>
-                  </Grid>
+                        {hasChildren ? (
+                          <IconButton
+                            variant="ghost"
+                            size="sm"
+                            aria-label={
+                              (expanded ? "Recolher " : "Expandir ") + c.name
+                            }
+                            aria-expanded={!!expanded}
+                            isDisabled={!!draft || !!query}
+                            icon={
+                              expanded ? <FiChevronDown /> : <FiChevronRight />
+                            }
+                            onClick={() => toggle(c.id)}
+                          />
+                        ) : (
+                          <Box w={8} flexShrink={0} color="gray.400" pl={2}>
+                            <FiFolder />
+                          </Box>
+                        )}
+                        <Text
+                          flex={1}
+                          minW={0}
+                          overflowWrap="anywhere"
+                          fontWeight={depth ? "normal" : "semibold"}
+                        >
+                          {c.name}
+                        </Text>
+                        <IconButton
+                          variant="ghost"
+                          colorScheme="brand"
+                          aria-label={"Adicionar em " + c.name}
+                          isDisabled={!!draft || busy}
+                          icon={<FiPlus />}
+                          onClick={() => begin("add", { parentId: c.id })}
+                        />
+                        <Menu>
+                          <MenuButton
+                            as={IconButton}
+                            variant="ghost"
+                            aria-label={"Opções de " + c.name}
+                            icon={<FiMoreHorizontal />}
+                            isDisabled={!!draft || busy}
+                          />
+                          <Portal>
+                            <MenuList>
+                              <MenuItem
+                                icon={<FiEdit2 />}
+                                onClick={() => begin("edit", c)}
+                              >
+                                Renomear
+                              </MenuItem>
+                              <MenuItem
+                                icon={<FiMove />}
+                                onClick={() => begin("move", c)}
+                              >
+                                Mover
+                              </MenuItem>
+                              <MenuItem
+                                icon={<FiPackage />}
+                                onClick={() => begin("package", c)}
+                              >
+                                Pacote padrão
+                              </MenuItem>
+                              <MenuItem
+                                color="red.600"
+                                icon={<FiTrash />}
+                                onClick={() => begin("delete", c)}
+                              >
+                                Excluir
+                              </MenuItem>
+                            </MenuList>
+                          </Portal>
+                        </Menu>
+                      </Flex>
+                      {active && (
+                        <Box ml={{ base: 2, md: 6 }} mb={2}>
+                          {editor}
+                        </Box>
+                      )}
+                    </Box>
+                  </Fragment>
                 );
-              })
-            )}
-          </Stack>
-        </Stack>
+              })}
+            </>
+          )}
+        </Box>
       </Box>
     </SidebarWithHeader>
   );
-};
-
-export default Categories;
+}

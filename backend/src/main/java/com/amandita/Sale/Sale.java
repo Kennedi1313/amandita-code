@@ -63,6 +63,42 @@ public class Sale {
 
     private String status;
 
+    @Column(name = "cancellation_restock")
+    private Boolean cancellationRestock;
+    @Column(name = "cancellation_label")
+    private String cancellationLabel;
+    @Column(name = "cancellation_refund")
+    private String cancellationRefund;
+    @Column(name = "cancellation_attempts")
+    private int cancellationAttempts;
+    @Column(name = "cancellation_updated")
+    private LocalDateTime cancellationUpdated;
+
+    public Boolean getCancellationRestock() { return cancellationRestock; }
+    public String getCancellationLabel() { return cancellationLabel; }
+    public String getCancellationRefund() { return cancellationRefund; }
+
+    public void beginCancellation(boolean restock) {
+        cancellationRestock = restock;
+        cancellationLabel = melhorEnvioShipmentId == null ? "NONE" : "PENDING";
+        cancellationRefund = "PENDING";
+        status = "CANCELANDO";
+    }
+
+    public void recordCancellationAttempt() {
+        cancellationUpdated = LocalDateTime.now();
+        cancellationAttempts++;
+    }
+
+    public void setCancellationLabel(String state) { cancellationLabel = state; }
+
+    public void completeCancellation() {
+        cancellationRefund = "REFUNDED";
+        status = "CANCELADO";
+        if (Boolean.TRUE.equals(cancellationRestock)) stockDecremented = false;
+        cancellationUpdated = LocalDateTime.now();
+    }
+
     private Boolean shipment;
     private String shippingMethod;
     private Integer shippingFee;

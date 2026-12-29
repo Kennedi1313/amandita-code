@@ -22,6 +22,7 @@ import {
 const Success = () => {
   const router = useRouter();
   const { clearCart, cartDetails } = useShoppingCart();
+  const [refunded, setRefunded] = useState(false);
   const [saleStatus, setSaleStatus] = useState("PENDENTE");
   const [checkingTimedOut, setCheckingTimedOut] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -77,6 +78,7 @@ const Success = () => {
             setSandboxTracking(response.data?.sandboxTracking === true);
             setTrackingCode(response.data?.trackingCode);
             setItems(response.data?.items ?? []);
+            setRefunded(response.data?.refunded === true);
             setSaleStatus(status);
           }
           if (
@@ -87,6 +89,7 @@ const Success = () => {
               "ENTREGUE",
               "RECUSADO",
               "CANCELADO",
+              "CANCELANDO",
             ].includes(status)
           )
             return;
@@ -148,6 +151,39 @@ const Success = () => {
             Minhas compras
           </Link>
         )}
+      </main>
+    );
+  }
+
+  if (saleStatus === "CANCELANDO" || saleStatus === "CANCELADO") {
+    const pending = saleStatus === "CANCELANDO";
+    return (
+      <main className="mx-auto my-28 max-w-md px-5 py-10 text-center">
+        <Head>
+          <meta name="robots" content="noindex,nofollow" />
+        </Head>
+        <p className="text-gray-600">Pedido #{saleId}</p>
+        <h1 className="my-3 text-2xl font-bold">
+          {pending ? "Cancelamento em andamento" : "Pedido cancelado"}
+        </h1>
+        {refunded && (
+          <p>
+            O Mercado Pago confirmou o estorno. O prazo para receber depende da
+            forma de pagamento.
+          </p>
+        )}
+        {pending && (
+          <button
+            type="button"
+            className="mt-4 min-h-12 underline"
+            onClick={() => router.reload()}
+          >
+            Atualizar situação
+          </button>
+        )}
+        <Link href="/" className="mt-5 block underline">
+          Voltar à loja
+        </Link>
       </main>
     );
   }

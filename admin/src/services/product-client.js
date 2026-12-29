@@ -252,3 +252,10 @@ export const productsPictureUrl = (id, imageId) => {
   const query = params.toString();
   return `${getUrl()}/api/v1/products/${id}/profile-image${query ? `?${query}` : ""}`;
 };
+
+export const cancelOrder = (id, restock) =>
+  axios.post(
+    `${getUrl()}/api/v1/products/sales/${id}/cancel`,
+    { restock },
+    getAuthConfig(),
+  );

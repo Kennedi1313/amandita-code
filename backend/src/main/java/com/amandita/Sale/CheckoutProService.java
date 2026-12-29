@@ -245,6 +245,7 @@ public class CheckoutProService {
                 if (sale.getStore() == null || !Objects.equals(sale.getStore().getId(), storeId)) {
                     throw new IllegalArgumentException("Venda não pertence à loja do webhook: " + paymentId);
                 }
+                if (sale.getCancellationRestock() != null || "CANCELADO".equals(sale.getStatus())) return;
                 if (sale != null) {
                     String nextStatus = "approved".equals(paymentStatus) ? "APROVADO" : "RECUSADO";
                     boolean shouldDecrementStock = "APROVADO".equals(nextStatus) && !"APROVADO".equals(sale.getStatus());

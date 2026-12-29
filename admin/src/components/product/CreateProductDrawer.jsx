@@ -19,18 +19,14 @@ const CreateProductDrawer = ({ fetchProducts }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   return (
     <>
-      <Button
-        colorScheme="brand"
-        leftIcon={<FiPlusCircle />}
-        onClick={onOpen}
-      >
-        Cadastrar Produto
+      <Button colorScheme="brand" leftIcon={<FiPlusCircle />} onClick={onOpen}>
+        Novo produto
       </Button>
       <Drawer isOpen={isOpen} onClose={onClose} size={"xl"}>
         <DrawerOverlay />
         <DrawerContent>
           <DrawerCloseButton />
-          <DrawerHeader>Cadastrar Novo Produto</DrawerHeader>
+          <DrawerHeader>Novo produto</DrawerHeader>
 
           <DrawerBody>
             <CreateProductForm fetchProducts={fetchProducts} />

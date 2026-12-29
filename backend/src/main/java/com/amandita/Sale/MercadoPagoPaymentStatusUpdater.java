@@ -36,6 +36,14 @@ public class MercadoPagoPaymentStatusUpdater {
             throw new IllegalArgumentException("Pagamento não corresponde à venda.");
         }
 
+        // A refund webhook may arrive before the initiating HTTP request returns.
+        // Only the cancellation workflow may finish the order or restore its stock.
+        if (sale.getCancellationRestock() != null || "CANCELADO".equals(sale.getStatus())
+                || (sale.isStockDecremented() && sale.getPaymentId() != null
+                    && !dataId.equals(sale.getPaymentId()))) {
+            return sale.getStatus();
+        }
+
         int itemSubtotalCents = sale.getSaleItems().stream()
                 .mapToInt(item -> item.getPrice() * item.getQuantity())
                 .sum();

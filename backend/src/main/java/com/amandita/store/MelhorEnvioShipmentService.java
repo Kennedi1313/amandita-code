@@ -55,8 +55,7 @@ public class MelhorEnvioShipmentService {
     }
 
     public Sale createLabel(Long saleId, Long storeId, String invoiceKey) {
-        Object lock = labelLocks[Math.floorMod(
-                Long.hashCode(saleId), labelLocks.length)];
+        Object lock = orderLock(saleId);
         synchronized (lock) {
             return createLabelLocked(saleId, storeId, invoiceKey);
         }
@@ -564,9 +563,53 @@ public class MelhorEnvioShipmentService {
                 ? "production" : "sandbox";
     }
 
+    public Object orderLock(Long id) {
+        return labelLocks[Math.floorMod(Long.hashCode(id), labelLocks.length)];
+    }
+
+    public String cancelUnposted(Sale sale, boolean submitted) {
+        if (!normalizedEnvironment().equals(sale.getMelhorEnvioOperationEnvironment())) {
+            throw new IllegalStateException("Ambiente da etiqueta incompatível.");
+        }
+        Store store = sale.getStore();
+        String id = sale.getMelhorEnvioShipmentId();
+        JSONObject current = getOptional(store, "/api/v2/me/orders/" + id);
+        if (current == null || !id.equals(current.optString("id"))) {
+            throw new IllegalStateException("Remessa não confirmada.");
+        }
+        String status = current.optString("status");
+        if ("canceled".equals(status) || "cancelled".equals(status)) return "CANCELED";
+        if (submitted || "pending_cancel".equals(status)) return "REQUESTED";
+        if (!java.util.Set.of("released", "generated", "paid", "pending", "printed").contains(status)) {
+            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Label status {} for order {}", status, sale.getId());
+            throw new IllegalStateException("Confira a postagem no Melhor Envio.");
+        }
+        JSONObject order = new JSONObject().put("id", id).put("reason_id", 2)
+                .put("description", "Venda cancelada pela loja antes da postagem");
+        JSONObject answer = post(store, "/api/v2/me/shipment/cancel",
+                new JSONObject().put("order", order));
+        if (answer.has("error") || !answer.optBoolean("success", true)) {
+            throw new IllegalStateException("O Melhor Envio não confirmou o cancelamento.");
+        }
+        return "REQUESTED";
+    }
+
+    private void requireActiveShipment(Sale sale) {
+        if ("CANCELANDO".equals(sale.getStatus()) || "CANCELADO".equals(sale.getStatus())) {
+            throw new IllegalStateException("Esta venda está cancelada ou em cancelamento.");
+        }
+    }
+
     public Sale printLabel(Long saleId, Long storeId) {
+        synchronized (orderLock(saleId)) {
+            return printActiveLabel(saleId, storeId);
+        }
+    }
+
+    private Sale printActiveLabel(Long saleId, Long storeId) {
         Sale sale = saleDao.findByIdAndStoreId(saleId, storeId)
                 .orElseThrow(() -> new IllegalArgumentException("Pedido não encontrado."));
+        requireActiveShipment(sale);
         if (StringUtils.isBlank(sale.getMelhorEnvioShipmentId())) {
             throw new IllegalStateException("Gere a etiqueta antes de imprimir.");
         }
@@ -582,8 +625,15 @@ public class MelhorEnvioShipmentService {
     }
 
     public Sale refreshTracking(Long saleId, Long storeId) {
+        synchronized (orderLock(saleId)) {
+            return refreshActiveTracking(saleId, storeId);
+        }
+    }
+
+    private Sale refreshActiveTracking(Long saleId, Long storeId) {
         Sale sale = saleDao.findByIdAndStoreId(saleId, storeId)
                 .orElseThrow(() -> new IllegalArgumentException("Pedido não encontrado."));
+        requireActiveShipment(sale);
         if (StringUtils.isBlank(sale.getMelhorEnvioShipmentId())) {
             throw new IllegalStateException("Este pedido ainda não possui uma remessa.");
         }

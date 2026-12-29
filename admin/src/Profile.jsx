@@ -1,4 +1,8 @@
-import { PHOTO_TYPES, photoErrorMessage, preparePhoto } from "./services/photos.js";
+import {
+  PHOTO_TYPES,
+  photoErrorMessage,
+  preparePhoto,
+} from "./services/photos.js";
 import useApiImage from "./hooks/useApiImage";
 import { useEffect, useState } from "react";
 import {
@@ -115,9 +119,10 @@ const Profile = () => {
     event.preventDefault();
     setSaving(true);
     try {
-      const customerFieldsChanged = ["name", "email", "cpf", "phone"].some(
-        (field) => profile[field] !== initialProfile[field],
-      ) || JSON.stringify(address) !== JSON.stringify(initialAddress);
+      const customerFieldsChanged =
+        ["name", "email", "cpf", "phone"].some(
+          (field) => profile[field] !== initialProfile[field],
+        ) || JSON.stringify(address) !== JSON.stringify(initialAddress);
       if (customerFieldsChanged) {
         await updateCustomer(profile.id, {
           name: profile.name,
@@ -139,7 +144,10 @@ const Profile = () => {
       setStore(storeResponse.data);
       setInitialProfile(profile);
       setInitialAddress(address);
-      successNotification("Perfil atualizado", "Seus dados foram salvos com sucesso.");
+      successNotification(
+        "Perfil atualizado",
+        "Seus dados foram salvos com sucesso.",
+      );
     } catch (error) {
       errorNotification(
         "Não foi possível salvar",
@@ -159,7 +167,10 @@ const Profile = () => {
       const formData = new FormData();
       formData.append("file", await preparePhoto(file));
       await uploadCustomerProfilePicture(profile.id, formData);
-      successNotification("Foto atualizada", "Sua nova foto já está no perfil.");
+      successNotification(
+        "Foto atualizada",
+        "Sua nova foto já está no perfil.",
+      );
       setPhotoRevision((value) => value + 1);
     } catch (error) {
       errorNotification(
@@ -182,7 +193,8 @@ const Profile = () => {
       await deleteStore();
       logOut();
       window.localStorage.removeItem("store_domain");
-      window.location.href = import.meta.env.VITE_PORTAL_URL || "http://localhost:5174";
+      window.location.href =
+        import.meta.env.VITE_PORTAL_URL || "http://localhost:5174";
     } catch (error) {
       errorNotification(
         "Não foi possível excluir a loja",
@@ -194,89 +206,247 @@ const Profile = () => {
   };
 
   if (loading) {
-    return <SidebarWithHeader><Box py={12} textAlign="center"><Spinner color="brand.500" /></Box></SidebarWithHeader>;
+    return (
+      <SidebarWithHeader>
+        <Box py={12} textAlign="center">
+          <Spinner color="brand.500" />
+        </Box>
+      </SidebarWithHeader>
+    );
   }
 
   return (
     <SidebarWithHeader>
       <Box maxW="7xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
         <Stack spacing={6}>
-          <PageHeader
-            title="Meu perfil"
-            description="Gerencie seus dados pessoais e os canais de contato da sua loja."
-          />
+          <PageHeader title="Meu perfil" />
           <Box as="form" onSubmit={handleSubmit} w="full" mx="auto">
             <Stack spacing={6}>
-          <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="2xl" p={{ base: 3, sm: 5 }} shadow="sm">
-            <Stack direction={{ base: "column", md: "row" }} align={{ base: "start", md: "center" }} spacing={5}>
-              <Box position="relative">
-                <Avatar
-                  name={profile.name}
-                  src={avatar}
-                  size="xl"
-                  bg="brand.600"
-                />
-                <Button as="label" isLoading={uploading} htmlFor="profile-image" position="absolute" bottom="0" right="0" size="sm" borderRadius="full" p={0} minW="36px" aria-label="Alterar foto" cursor="pointer">
-                  <FiCamera />
+              <Box
+                bg="white"
+                borderWidth="1px"
+                borderColor="gray.200"
+                borderRadius="2xl"
+                p={{ base: 3, sm: 5 }}
+                shadow="sm"
+              >
+                <Stack
+                  direction={{ base: "column", md: "row" }}
+                  align={{ base: "start", md: "center" }}
+                  spacing={5}
+                >
+                  <Box position="relative">
+                    <Avatar
+                      name={profile.name}
+                      src={avatar}
+                      size="xl"
+                      bg="brand.600"
+                    />
+                    <Button
+                      as="label"
+                      isLoading={uploading}
+                      htmlFor="profile-image"
+                      position="absolute"
+                      bottom="0"
+                      right="0"
+                      size="sm"
+                      borderRadius="full"
+                      p={0}
+                      minW="36px"
+                      aria-label="Alterar foto"
+                      cursor="pointer"
+                    >
+                      <FiCamera />
+                    </Button>
+                    <Input
+                      id="profile-image"
+                      type="file"
+                      accept={PHOTO_TYPES}
+                      display="none"
+                      onChange={handleImageChange}
+                      disabled={uploading}
+                    />
+                  </Box>
+                  <Box>
+                    <Text
+                      fontSize="sm"
+                      textTransform="uppercase"
+                      letterSpacing="wider"
+                      color="gray.500"
+                    >
+                      Perfil do administrador
+                    </Text>
+                    <Heading size="lg" mt={1}>
+                      {profile.name || "Seu perfil"}
+                    </Heading>
+                    <Text color="gray.600" mt={1}>
+                      {profile.email}
+                    </Text>
+                  </Box>
+                </Stack>
+              </Box>
+
+              <Box
+                border="1px solid"
+                borderColor="red.200"
+                bg="red.50"
+                borderRadius="2xl"
+                p={{ base: 3, sm: 5 }}
+              >
+                <Heading size="md" color="red.700">
+                  Excluir loja
+                </Heading>
+                <Text color="red.700" fontSize="sm" mt={2}>
+                  Esta ação é permanente. A loja, produtos, pedidos, clientes
+                  vinculados e imagens serão removidos do banco de dados e do
+                  armazenamento.
+                </Text>
+                <Button
+                  mt={4}
+                  colorScheme="red"
+                  variant="outline"
+                  onClick={handleDeleteStore}
+                  isLoading={deletingStore}
+                >
+                  Excluir minha loja definitivamente
                 </Button>
-                <Input id="profile-image" type="file" accept={PHOTO_TYPES} display="none" onChange={handleImageChange} disabled={uploading} />
               </Box>
-              <Box>
-                <Text fontSize="sm" textTransform="uppercase" letterSpacing="wider" color="gray.500">Perfil do administrador</Text>
-                <Heading size="lg" mt={1}>{profile.name || "Seu perfil"}</Heading>
-                <Text color="gray.600" mt={1}>{profile.email}</Text>
-                <Text fontSize="sm" color="gray.500" mt={3}>A foto e os dados abaixo são usados para identificar você no painel.</Text>
+
+              <Box
+                bg="white"
+                borderWidth="1px"
+                borderColor="gray.200"
+                borderRadius="2xl"
+                p={{ base: 3, sm: 5 }}
+                shadow="sm"
+              >
+                <Heading size="md">Informações pessoais</Heading>
+
+                <Divider my={5} />
+                <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5}>
+                  <FormControl>
+                    <FormLabel>Nome completo</FormLabel>
+                    <Input
+                      value={profile.name}
+                      onChange={(event) =>
+                        updateField("name", event.target.value)
+                      }
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Email</FormLabel>
+                    <Input value={profile.email} isReadOnly bg="gray.50" />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>CPF</FormLabel>
+                    <Input
+                      value={profile.cpf}
+                      onChange={(event) =>
+                        updateField("cpf", event.target.value)
+                      }
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Telefone/WhatsApp pessoal</FormLabel>
+                    <Input
+                      value={profile.phone}
+                      onChange={(event) =>
+                        updateField("phone", event.target.value)
+                      }
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Nome da loja</FormLabel>
+                    <Input
+                      value={profile.storeName}
+                      onChange={(event) =>
+                        updateField("storeName", event.target.value)
+                      }
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>CNPJ da loja (opcional)</FormLabel>
+                    <Input
+                      value={profile.taxDocument || ""}
+                      onChange={(event) =>
+                        updateField(
+                          "taxDocument",
+                          event.target.value.replace(/\D/g, "").slice(0, 14),
+                        )
+                      }
+                      placeholder="00.000.000/0000-00"
+                      inputMode="numeric"
+                      maxLength={18}
+                    />
+                  </FormControl>
+                </SimpleGrid>
               </Box>
-            </Stack>
-          </Box>
 
-          <Box border="1px solid" borderColor="red.200" bg="red.50" borderRadius="2xl" p={{ base: 3, sm: 5 }}>
-            <Heading size="md" color="red.700">Excluir loja</Heading>
-            <Text color="red.700" fontSize="sm" mt={2}>
-              Esta ação é permanente. A loja, produtos, pedidos, clientes vinculados e imagens serão removidos do banco de dados e do armazenamento.
-            </Text>
-            <Button
-              mt={4}
-              colorScheme="red"
-              variant="outline"
-              onClick={handleDeleteStore}
-              isLoading={deletingStore}
-            >
-              Excluir minha loja definitivamente
-            </Button>
-          </Box>
+              <Box
+                bg="white"
+                borderWidth="1px"
+                borderColor="gray.200"
+                borderRadius="2xl"
+                p={{ base: 3, sm: 5 }}
+                shadow="sm"
+              >
+                <Heading size="md">Canais da loja</Heading>
+                <Text color="gray.600" fontSize="sm" mt={1}>
+                  Esses contatos ficam disponíveis para os clientes na sua loja.
+                </Text>
+                <Divider my={5} />
+                <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5}>
+                  <FormControl>
+                    <FormLabel>WhatsApp da loja</FormLabel>
+                    <Input
+                      value={profile.whatsapp}
+                      onChange={(event) =>
+                        updateField("whatsapp", event.target.value)
+                      }
+                      placeholder="(00) 00000-0000"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Instagram da loja</FormLabel>
+                    <Input
+                      value={profile.instagram}
+                      onChange={(event) =>
+                        updateField("instagram", event.target.value)
+                      }
+                      placeholder="@sualoja"
+                    />
+                  </FormControl>
+                </SimpleGrid>
+              </Box>
 
-          <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="2xl" p={{ base: 3, sm: 5 }} shadow="sm">
-            <Heading size="md">Informações pessoais</Heading>
-            <Text color="gray.600" fontSize="sm" mt={1}>Mantenha seus dados de contato atualizados.</Text>
-            <Divider my={5} />
-            <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5}>
-              <FormControl><FormLabel>Nome completo</FormLabel><Input value={profile.name} onChange={(event) => updateField("name", event.target.value)} /></FormControl>
-              <FormControl><FormLabel>Email</FormLabel><Input value={profile.email} isReadOnly bg="gray.50" /></FormControl>
-              <FormControl><FormLabel>CPF</FormLabel><Input value={profile.cpf} onChange={(event) => updateField("cpf", event.target.value)} /></FormControl>
-              <FormControl><FormLabel>Telefone/WhatsApp pessoal</FormLabel><Input value={profile.phone} onChange={(event) => updateField("phone", event.target.value)} /></FormControl>
-              <FormControl><FormLabel>Nome da loja</FormLabel><Input value={profile.storeName} onChange={(event) => updateField("storeName", event.target.value)} /></FormControl>
-              <FormControl><FormLabel>CNPJ da loja (opcional)</FormLabel><Input value={profile.taxDocument || ""} onChange={(event) => updateField("taxDocument", event.target.value.replace(/\D/g, "").slice(0, 14))} placeholder="00.000.000/0000-00" inputMode="numeric" maxLength={18} /></FormControl>
-            </SimpleGrid>
-          </Box>
-
-          <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="2xl" p={{ base: 3, sm: 5 }} shadow="sm">
-            <Heading size="md">Canais da loja</Heading>
-            <Text color="gray.600" fontSize="sm" mt={1}>Esses contatos ficam disponíveis para os clientes na sua loja.</Text>
-            <Divider my={5} />
-            <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5}>
-              <FormControl><FormLabel>WhatsApp da loja</FormLabel><Input value={profile.whatsapp} onChange={(event) => updateField("whatsapp", event.target.value)} placeholder="(00) 00000-0000" /></FormControl>
-              <FormControl><FormLabel>Instagram da loja</FormLabel><Input value={profile.instagram} onChange={(event) => updateField("instagram", event.target.value)} placeholder="@sualoja" /></FormControl>
-            </SimpleGrid>
-          </Box>
-
-              <Box border="1px solid" borderColor="brand.200" bgColor={"white"} borderRadius="xl" p={{ base: 3, sm: 5 }}>
-                <Stack direction={{ base: "column", sm: "row" }} justify="space-between" align={{ base: "stretch", sm: "center" }} spacing={3}>
+              <Box
+                border="1px solid"
+                borderColor="brand.200"
+                bgColor={"white"}
+                borderRadius="xl"
+                p={{ base: 3, sm: 5 }}
+              >
+                <Stack
+                  direction={{ base: "column", sm: "row" }}
+                  justify="space-between"
+                  align={{ base: "stretch", sm: "center" }}
+                  spacing={3}
+                >
                   <Box minW={0}>
                     <Text fontWeight="semibold">Pronto para atualizar?</Text>
-                    <Text color="gray.500" fontSize="sm">Salva seus dados pessoais e os canais de contato da loja.</Text>
+                    <Text color="gray.500" fontSize="sm">
+                      Salva seus dados pessoais e os canais de contato da loja.
+                    </Text>
                   </Box>
-                  <Button type="submit" leftIcon={<FiSave />} colorScheme="brand" color="white" isLoading={saving} flexShrink={0} width={{ base: "full", sm: "auto" }}>
+                  <Button
+                    type="submit"
+                    leftIcon={<FiSave />}
+                    colorScheme="brand"
+                    color="white"
+                    isLoading={saving}
+                    flexShrink={0}
+                    width={{ base: "full", sm: "auto" }}
+                  >
                     Salvar alterações
                   </Button>
                 </Stack>
