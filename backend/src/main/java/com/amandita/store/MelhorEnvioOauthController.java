@@ -1,6 +1,10 @@
 package com.amandita.store;
 
 import okhttp3.*;
+import com.amandita.Sale.Sale;
+import com.amandita.Sale.SaleResponse;
+import com.amandita.product.ProductDTOMapper;
+import com.amandita.customer.CustomerDTOMapper;
 import com.amandita.jwt.JWTUtil;
 import com.amandita.product.Product;
 import com.amandita.product.ProductDao;
@@ -517,17 +521,22 @@ public class MelhorEnvioOauthController {
 
     @PostMapping("/sales/{saleId}/label")
     public ResponseEntity<?> createSaleLabel(@PathVariable Long saleId, @RequestBody(required = false) LabelRequest body, HttpServletRequest request) {
-        return ResponseEntity.ok(shipmentService.createLabel(saleId, (Long) request.getAttribute("storeId"), body == null ? null : body.invoiceKey()));
+        return shipmentResponse(shipmentService.createLabel(saleId, (Long) request.getAttribute("storeId"), body == null ? null : body.invoiceKey()));
     }
 
     @PostMapping("/sales/{saleId}/print")
     public ResponseEntity<?> printSaleLabel(@PathVariable Long saleId, HttpServletRequest request) {
-        return ResponseEntity.ok(shipmentService.printLabel(saleId, (Long) request.getAttribute("storeId")));
+        return shipmentResponse(shipmentService.printLabel(saleId, (Long) request.getAttribute("storeId")));
     }
 
     @PostMapping("/sales/{saleId}/tracking")
     public ResponseEntity<?> refreshSaleTracking(@PathVariable Long saleId, HttpServletRequest request) {
-        return ResponseEntity.ok(shipmentService.refreshTracking(saleId, (Long) request.getAttribute("storeId")));
+        return shipmentResponse(shipmentService.refreshTracking(saleId, (Long) request.getAttribute("storeId")));
+    }
+
+    private ResponseEntity<SaleResponse> shipmentResponse(Sale sale) {
+        return ResponseEntity.ok(SaleResponse.fromEntity(
+                sale, new ProductDTOMapper(), new CustomerDTOMapper()));
     }
 
     private record LabelRequest(String invoiceKey) {}

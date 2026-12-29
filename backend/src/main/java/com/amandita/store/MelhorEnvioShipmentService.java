@@ -355,9 +355,10 @@ public class MelhorEnvioShipmentService {
             JSONObject existingOrder = getOptional(
                     store, "/api/v2/me/orders/" + sale.getMelhorEnvioCartId());
             if (existingOrder != null) {
-                String recoveredOrderId = firstId(existingOrder, "id", "order_id");
-                sale.setMelhorEnvioOrderId(StringUtils.defaultIfBlank(
-                        recoveredOrderId, sale.getMelhorEnvioCartId()));
+                if (!confirmsOrder(existingOrder, sale.getMelhorEnvioCartId())) {
+                    throw new IllegalStateException("Não foi possível confirmar a remessa. Confira o Melhor Envio.");
+                }
+                sale.setMelhorEnvioOrderId(sale.getMelhorEnvioCartId());
                 sale.setMelhorEnvioOperationStatus("ORDER_PURCHASED");
                 saleDao.insertSale(sale);
                 return;
@@ -383,29 +384,51 @@ public class MelhorEnvioShipmentService {
         sale.setMelhorEnvioOperationStatus("CHECKOUT_PENDING");
         saleDao.insertSale(sale);
 
+        boolean checkoutAccepted = false;
         try {
             JSONObject checkout = post(
                     store,
                     "/api/v2/me/shipment/checkout",
                     new JSONObject().put(
                             "orders", new JSONArray().put(sale.getMelhorEnvioCartId())));
-            String orderId = firstId(checkout, "id", "order_id", "orders");
-            if (StringUtils.isBlank(orderId)) {
-                throw new IllegalStateException(
-                        "O checkout não retornou o ID do pedido.");
+            // The checkout may identify the purchase separately from its shipments.
+            // Resolve only the shipment we submitted, never the payment ID.
+            String orderId = sale.getMelhorEnvioCartId();
+            checkoutAccepted = true;
+            if (!confirmsOrder(checkout, orderId)) {
+                JSONObject order = getOptional(store, "/api/v2/me/orders/" + orderId);
+                if (order == null || !confirmsOrder(order, orderId)) {
+                    throw new IllegalStateException("Aguardando confirmação da compra da etiqueta. "
+                            + "Consulte a remessa antes de tentar novamente.");
+                }
             }
 
             sale.setMelhorEnvioOrderId(orderId);
             sale.setMelhorEnvioOperationStatus("ORDER_PURCHASED");
             saleDao.insertSale(sale);
         } catch (IllegalStateException exception) {
-            if ("CHECKOUT_PENDING".equals(sale.getMelhorEnvioOperationStatus())
+            if (!checkoutAccepted && "CHECKOUT_PENDING".equals(sale.getMelhorEnvioOperationStatus())
                     && isClientRejection(exception)) {
                 sale.setMelhorEnvioOperationStatus("CART_CREATED");
                 saleDao.insertSale(sale);
             }
             throw exception;
         }
+    }
+
+    static boolean confirmsOrder(JSONObject response, String expected) {
+        if (response == null || StringUtils.isBlank(expected)) return false;
+        if (expected.equals(response.optString("id")) || expected.equals(response.optString("order_id"))) {
+            return true;
+        }
+        JSONObject purchase = response.optJSONObject("purchase");
+        JSONArray orders = purchase == null ? response.optJSONArray("orders") : purchase.optJSONArray("orders");
+        if (orders == null) return false;
+        for (int index = 0; index < orders.length(); index++) {
+            JSONObject order = orders.optJSONObject(index);
+            if (expected.equals(order == null ? orders.optString(index) : order.optString("id"))) return true;
+        }
+        return false;
     }
 
     private void generateLabel(Sale sale, Store store) {
@@ -568,8 +591,10 @@ public class MelhorEnvioShipmentService {
                 .orElseThrow(() -> new IllegalArgumentException("Loja não encontrada."));
         JSONObject response = post(store, "/api/v2/me/shipment/tracking", new JSONObject()
                 .put("orders", new JSONArray().put(sale.getMelhorEnvioShipmentId())));
-        JSONObject tracking = response.optJSONArray("orders") != null && response.optJSONArray("orders").length() > 0
-                ? response.optJSONArray("orders").optJSONObject(0) : response;
+        JSONObject tracking = response.optJSONObject(sale.getMelhorEnvioShipmentId());
+        JSONArray orders = response.optJSONArray("orders");
+        if (tracking == null && orders != null) tracking = orders.optJSONObject(0);
+        if (tracking == null) tracking = response;
         sale.setMelhorEnvioStatus(tracking.optString("status", sale.getMelhorEnvioStatus()));
         sale.setMelhorEnvioTrackingCode(tracking.optString("tracking", sale.getMelhorEnvioTrackingCode()));
         return saleDao.insertSale(sale);

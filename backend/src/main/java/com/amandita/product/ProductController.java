@@ -247,9 +247,9 @@ public class ProductController {
     }
 
     @GetMapping("/sales/{saleId}")
-    public ResponseEntity<Sale> getSaleById(@PathVariable("saleId") String saleId, HttpServletRequest httpRequest) {
+    public ResponseEntity<SaleResponse> getSaleById(@PathVariable("saleId") String saleId, HttpServletRequest httpRequest) {
         Sale sale = productService.getSaleById(Long.valueOf(saleId), (Long) httpRequest.getAttribute("storeId"));
-        return ResponseEntity.ok(sale);
+        return ResponseEntity.ok(SaleResponse.fromEntity(sale, new ProductDTOMapper(), new CustomerDTOMapper()));
     }
 
     @PostMapping("/sales")
