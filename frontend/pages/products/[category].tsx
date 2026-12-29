@@ -1,14 +1,8 @@
+import { FiChevronDown } from "react-icons/fi";
 import PriceSliders from "@/components/priceSliders";
 import { priceError, priceToCents } from "@/lib/priceFilter";
 import { formatCurrency } from "@/lib/utils";
-import {
-  type FormEvent,
-  useCallback,
-  useRef,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useCallback, useRef, useEffect, useMemo, useState } from "react";
 import Item from "../../components/item";
 import Pagination from "@/components/pagination";
 import { usePagination } from "@/components/Context/paginationContext";
@@ -43,79 +37,123 @@ const hasFilters = (filters: ProductFilters) =>
     filters.sort !== DEFAULT_FILTERS.sort,
   );
 
-type CategoryFiltersProps = {
-  filters: ProductFilters;
-  hasActiveFilters: boolean;
-  onFiltersChange: (filters: ProductFilters) => void;
-  onApply: (event: FormEvent<HTMLFormElement>) => void;
-  onClear: () => void;
-};
-
-const CategoryFilters = ({
+function CategoryFilters({
   filters,
-  hasActiveFilters,
-  onFiltersChange,
   onApply,
-  onClear,
-}: CategoryFiltersProps) => {
-  const error = priceError(filters.minPrice, filters.maxPrice);
-  const updateFilters = (changes: Partial<ProductFilters>) => {
-    onFiltersChange({ ...filters, ...changes });
-  };
+}: {
+  filters: ProductFilters;
+  onApply: (next: ProductFilters) => void;
+}) {
+  const [draft, setDraft] = useState(filters);
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const error = priceError(draft.minPrice, draft.maxPrice);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: PointerEvent) {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
 
   return (
-    <form
-      className="mb-6 rounded-xl border border-gray-200 bg-white p-4"
-      onSubmit={onApply}
-    >
-      <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-4 lg:items-center">
-        <PriceSliders values={filters} onChange={updateFilters} error={error} />
-        <label className="text-sm font-medium text-gray-700">
-          Ordenar por
-          <select
-            value={filters.sort}
-            onChange={(event) => updateFilters({ sort: event.target.value })}
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
-          >
-            <option value="newest">Mais recentes</option>
-            <option value="price_asc">Menor preço</option>
-            <option value="price_desc">Maior preço</option>
-            <option value="name">Nome</option>
-          </select>
-        </label>
-
-        <label className="flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-700">
-          <input
-            type="checkbox"
-            checked={filters.promo}
-            onChange={(event) => updateFilters({ promo: event.target.checked })}
-            className="h-4 w-4 accent-gray-950"
-          />
-          Em promoção
-        </label>
-      </div>
-
-      <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-4">
-        {hasActiveFilters && (
-          <button
-            className="min-h-11 rounded-lg px-4 text-sm font-medium text-gray-700 hover:bg-gray-100"
-            type="button"
-            onClick={onClear}
-          >
-            Limpar filtros
-          </button>
-        )}
+    <div className="mb-5 flex flex-wrap items-center gap-3 border-y border-gray-200 py-3 text-sm text-gray-900">
+      <div
+        ref={container}
+        className="relative"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && open) {
+            setOpen(false);
+            trigger.current?.focus();
+          }
+        }}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget &&
+            !event.currentTarget.contains(event.relatedTarget)
+          )
+            setOpen(false);
+        }}
+      >
         <button
-          className="min-h-11 rounded-lg bg-gray-950 px-5 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50"
-          type="submit"
-          disabled={Boolean(error)}
+          type="button"
+          ref={trigger}
+          aria-expanded={open}
+          className="inline-flex h-11 items-center gap-3 rounded-lg border border-gray-300 bg-white px-4 font-medium hover:border-gray-800"
+          onClick={() => {
+            setDraft(filters);
+            setOpen(!open);
+          }}
         >
-          Filtrar
+          Preço{" "}
+          <FiChevronDown aria-hidden className={open ? "rotate-180" : ""} />
         </button>
+        {open && (
+          <form
+            className="absolute left-0 top-full z-30 mt-2 w-[min(21rem,calc(100vw-2rem))] rounded-xl border border-gray-200 bg-white p-5 shadow-xl"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!error) onApply(draft);
+            }}
+          >
+            <PriceSliders
+              values={draft}
+              onChange={(change) => setDraft({ ...draft, ...change })}
+              error={error}
+            />
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                className="h-11 underline underline-offset-4"
+                onClick={() =>
+                  onApply({ ...filters, minPrice: "", maxPrice: "" })
+                }
+              >
+                Limpar preço
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(error)}
+                className="h-11 rounded-lg bg-gray-950 px-5 font-semibold text-white disabled:opacity-50"
+              >
+                Aplicar
+              </button>
+            </div>
+          </form>
+        )}
       </div>
-    </form>
+      <label className="inline-flex h-11 cursor-pointer items-center gap-2 px-1 font-medium">
+        <input
+          type="checkbox"
+          checked={filters.promo}
+          onChange={(event) =>
+            onApply({ ...filters, promo: event.target.checked })
+          }
+          className="h-4 w-4 accent-gray-950"
+        />
+        Em promoção
+      </label>
+      <label className="flex h-11 w-full items-center justify-between gap-3 whitespace-nowrap sm:ml-auto sm:w-auto">
+        Ordenar por
+        <select
+          value={filters.sort}
+          onChange={(event) =>
+            onApply({ ...filters, sort: event.target.value })
+          }
+          className="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 font-medium sm:min-w-44"
+        >
+          <option value="newest">Mais recentes</option>
+          <option value="price_asc">Menor preço</option>
+          <option value="price_desc">Maior preço</option>
+          <option value="name">Nome</option>
+        </select>
+      </label>
+    </div>
   );
-};
+}
 
 export default function Home({ products, category, itemsCount }: HomeProps) {
   const [productList, setProductList] = useState<Product[]>(products);
@@ -123,8 +161,7 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   const { currentPage, setCurrentPage } = usePagination();
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState(false);
-  const [filters, setFilters] = useState<ProductFilters>(DEFAULT_FILTERS);
-  const [appliedFilters, setAppliedFilters] = useState(filters);
+  const [appliedFilters, setAppliedFilters] = useState(DEFAULT_FILTERS);
   const storeInfo = useStoreInfo();
   const isPromotionsPage = category === "promo";
   const categoryInfo = storeInfo?.categories.find(
@@ -152,7 +189,6 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   }, [categoryInfo, storeInfo?.categories]);
 
   useEffect(() => {
-    setFilters(DEFAULT_FILTERS);
     setAppliedFilters(DEFAULT_FILTERS);
     setCurrentPage(0);
   }, [category, setCurrentPage]);
@@ -200,7 +236,6 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   }, [fetchProducts]);
 
   const hasAppliedFilters = hasFilters(appliedFilters);
-  const hasActiveFilters = hasFilters(filters) || hasAppliedFilters;
 
   const low = priceToCents(appliedFilters.minPrice);
   const high = priceToCents(appliedFilters.maxPrice);
@@ -213,15 +248,12 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
     appliedFilters.sort === "name" && "Nome",
   ].filter(Boolean);
 
-  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (priceError(filters.minPrice, filters.maxPrice)) return;
+  const applyFilters = (next: ProductFilters) => {
     setCurrentPage(0);
-    setAppliedFilters(filters);
+    setAppliedFilters(next);
   };
 
   const clearFilters = () => {
-    setFilters(DEFAULT_FILTERS);
     setAppliedFilters(DEFAULT_FILTERS);
     setCurrentPage(0);
   };
@@ -284,17 +316,20 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
         </div>
       </header>
       {!isPromotionsPage && (
-        <CategoryFilters
-          filters={filters}
-          hasActiveFilters={hasActiveFilters}
-          onFiltersChange={setFilters}
-          onApply={applyFilters}
-          onClear={clearFilters}
-        />
+        <CategoryFilters filters={appliedFilters} onApply={applyFilters} />
       )}
       {!isPromotionsPage && activeLabels.length > 0 && (
         <p className="mb-4 text-sm text-gray-700" role="status">
-          <strong>Filtros aplicados</strong> · {activeLabels.join(" · ")}
+          {activeLabels.join(" · ")}
+          {productListSize > 0 && (
+            <button
+              type="button"
+              className="ml-3 min-h-11 underline underline-offset-4"
+              onClick={clearFilters}
+            >
+              Limpar filtros
+            </button>
+          )}
         </p>
       )}
       {loadError ? (
