@@ -67,13 +67,18 @@ function loadStore() {
   return pending;
 }
 
-export function useStoreState(): StoreState {
-  const [state, setState] = useState<StoreState>({
-    store: null,
-    status: "loading",
-  });
+export function useStoreState(initial?: StoreInfo): StoreState {
+  const [state, setState] = useState<StoreState>(() =>
+    initial
+      ? { store: normalizeStoreInfo(initial), status: "ready" }
+      : { store: null, status: "loading" },
+  );
 
   useEffect(() => {
+    if (initial) {
+      setState({ store: normalizeStoreInfo(initial), status: "ready" });
+      return;
+    }
     let active = true;
     loadStore().then(
       (store) => {
@@ -90,7 +95,7 @@ export function useStoreState(): StoreState {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initial]);
 
   return state;
 }

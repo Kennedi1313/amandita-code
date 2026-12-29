@@ -1,5 +1,5 @@
 import type { GetServerSideProps } from "next";
-import { getStoreMetadata, requestStoreDomain } from "@/lib/storeMetadata";
+import { catalogPage } from "@/lib/storeMetadata";
 import Item from "../components/item";
 import Image from "next/image";
 import useEmblaCarousel from "embla-carousel-react";
@@ -7,7 +7,7 @@ import Autoplay from "embla-carousel-autoplay";
 import { HomeProps, Product } from "@/types/ProductTypes";
 import { getProductsPaginated, hasProductPromotion } from "@/lib/productClient";
 import useStoreInfo from "@/hooks/use-store-info";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { IconType } from "react-icons";
 import Link from "next/link";
 import {
@@ -79,7 +79,7 @@ function BenefitsCarousel({ benefits }: { benefits: StoreBenefit[] }) {
 export default function Home({ products, itemsCount }: HomeProps) {
   const [productList, setProductList] = useState<Product[]>(products);
   const [productListSize, setProductListSize] = useState<number>(itemsCount);
-  const [hasMounted, setHasMounted] = useState(false);
+  const [hasMounted, setHasMounted] = useState(true);
   const [failedDesktop, setFailedDesktop] = useState<string>();
   const [failedMobile, setFailedMobile] = useState<string>();
   const [loadError, setLoadError] = useState(false);
@@ -97,17 +97,17 @@ export default function Home({ products, itemsCount }: HomeProps) {
       setHasMounted(true);
     }
   };
-  useEffect(() => {
-    fetchProducts();
-  }, []);
+
   const storeInfo = useStoreInfo();
   if (!storeInfo) return null;
-  const desktopBannerSrc = storeInfo.bannerUrl && storeInfo.bannerUrl !== failedDesktop
-    ? getBannerSource(storeInfo.bannerUrl)
-    : "";
-  const mobileBannerSrc = storeInfo.bannerMobileUrl && storeInfo.bannerMobileUrl !== failedMobile
-    ? getBannerSource(storeInfo.bannerMobileUrl)
-    : "";
+  const desktopBannerSrc =
+    storeInfo.bannerUrl && storeInfo.bannerUrl !== failedDesktop
+      ? getBannerSource(storeInfo.bannerUrl)
+      : "";
+  const mobileBannerSrc =
+    storeInfo.bannerMobileUrl && storeInfo.bannerMobileUrl !== failedMobile
+      ? getBannerSource(storeInfo.bannerMobileUrl)
+      : "";
   const hasAnyBanner = Boolean(desktopBannerSrc || mobileBannerSrc);
   const canPayOnline = Boolean(
     storeInfo.mercadoPagoConfigured && storeInfo.mercadoPagoPublicKey,
@@ -115,67 +115,79 @@ export default function Home({ products, itemsCount }: HomeProps) {
   const pickupAddress = storeInfo.pickupAddress;
   const hasPickupAddress = Boolean(
     pickupAddress?.zip?.trim() &&
-      pickupAddress?.street?.trim() &&
-      pickupAddress?.number?.trim() &&
-      pickupAddress?.district?.trim() &&
-      pickupAddress?.city?.trim() &&
-      pickupAddress?.state?.trim(),
+    pickupAddress?.street?.trim() &&
+    pickupAddress?.number?.trim() &&
+    pickupAddress?.district?.trim() &&
+    pickupAddress?.city?.trim() &&
+    pickupAddress?.state?.trim(),
   );
   const canPickup = storeInfo.pickupEnabled === true && hasPickupAddress;
   const canDeliverLocally = Boolean(
     storeInfo.localDeliveryEnabled &&
-      storeInfo.shippingOriginZip?.replace(/\D/g, "").length === 8 &&
-      (storeInfo.deliveryDistanceRanges?.length || 0) > 0,
+    storeInfo.shippingOriginZip?.replace(/\D/g, "").length === 8 &&
+    (storeInfo.deliveryDistanceRanges?.length || 0) > 0,
   );
   const canShipWithMelhorEnvio = Boolean(
     canPayOnline &&
-      storeInfo.melhorEnvioConfigured &&
-      (storeInfo.melhorEnvioOriginZip || "").replace(/\D/g, "").length === 8,
+    storeInfo.melhorEnvioConfigured &&
+    (storeInfo.melhorEnvioOriginZip || "").replace(/\D/g, "").length === 8,
   );
   const freeShippingMinAmount = Number(storeInfo.freeShippingMinAmount || 0);
   const benefits = [
     ...(canPayOnline
-      ? [{
-          icon: FiCreditCard,
-          title: "Pagamento online",
-          detail: "Finalize pelo Mercado Pago.",
-        }]
+      ? [
+          {
+            icon: FiCreditCard,
+            title: "Pagamento online",
+            detail: "Finalize pelo Mercado Pago.",
+          },
+        ]
       : []),
     ...(canDeliverLocally && freeShippingMinAmount > 0
-      ? [{
-          icon: FiGift,
-          title: "Frete grátis na entrega local",
-          detail: `Em compras a partir de ${formatCurrency(freeShippingMinAmount)}, na área atendida.`,
-        }]
+      ? [
+          {
+            icon: FiGift,
+            title: "Frete grátis na entrega local",
+            detail: `Em compras a partir de ${formatCurrency(freeShippingMinAmount)}, na área atendida.`,
+          },
+        ]
       : []),
     ...(canDeliverLocally || canShipWithMelhorEnvio
-      ? [{
-          icon: FiTruck,
-          title: canDeliverLocally && canShipWithMelhorEnvio
-            ? "Opções de entrega"
-            : canShipWithMelhorEnvio
-              ? "Envio pelo Melhor Envio"
-              : "Entrega local",
-          detail: canDeliverLocally && canShipWithMelhorEnvio
-            ? "Entrega local e envio calculado pelo CEP."
-            : canShipWithMelhorEnvio
-              ? "Consulte preço e prazo pelo seu CEP."
-              : "Consulte disponibilidade pelo seu CEP.",
-        }]
+      ? [
+          {
+            icon: FiTruck,
+            title:
+              canDeliverLocally && canShipWithMelhorEnvio
+                ? "Opções de entrega"
+                : canShipWithMelhorEnvio
+                  ? "Envio pelo Melhor Envio"
+                  : "Entrega local",
+            detail:
+              canDeliverLocally && canShipWithMelhorEnvio
+                ? "Entrega local e envio calculado pelo CEP."
+                : canShipWithMelhorEnvio
+                  ? "Consulte preço e prazo pelo seu CEP."
+                  : "Consulte disponibilidade pelo seu CEP.",
+          },
+        ]
       : []),
     ...(canPickup
-      ? [{
-          icon: FiPackage,
-          title: "Retirada disponível",
-          detail: "Retire seu pedido no endereço da loja.",
-        }]
+      ? [
+          {
+            icon: FiPackage,
+            title: "Retirada disponível",
+            detail: "Retire seu pedido no endereço da loja.",
+          },
+        ]
       : []),
     ...(storeInfo.whatsapp
-      ? [{
-          icon: FiMessageCircle,
-          title: "Atendimento pelo WhatsApp",
-          detail: "Fale diretamente com a loja.",
-        }]
+      ? [
+          {
+            icon: FiMessageCircle,
+            title: "Atendimento pelo WhatsApp",
+            detail: "Fale diretamente com a loja.",
+          },
+        ]
       : []),
   ].slice(0, 4);
   return (
@@ -223,9 +235,7 @@ export default function Home({ products, itemsCount }: HomeProps) {
               </section>
             )}
 
-            {benefits.length > 0 && (
-              <BenefitsCarousel benefits={benefits} />
-            )}
+            {benefits.length > 0 && <BenefitsCarousel benefits={benefits} />}
           </div>
         )}
 
@@ -233,8 +243,13 @@ export default function Home({ products, itemsCount }: HomeProps) {
           <section className="py-7" aria-labelledby="promotions-title">
             <div className="mb-5 flex items-end justify-between gap-3">
               <div>
-                <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-rose-600">Oportunidades</p>
-                <h2 id="promotions-title" className="text-2xl font-semibold tracking-tight text-gray-950 sm:text-3xl">
+                <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-rose-600">
+                  Oportunidades
+                </p>
+                <h2
+                  id="promotions-title"
+                  className="text-2xl font-semibold tracking-tight text-gray-950 sm:text-3xl"
+                >
                   Em promoção
                 </h2>
               </div>
@@ -270,13 +285,15 @@ export default function Home({ products, itemsCount }: HomeProps) {
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4 sm:mb-9">
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-gray-500">
-                {productList.some(hasProductPromotion) ? "Conheça a coleção" : "Escolhas da loja"}
+                {productList.some(hasProductPromotion)
+                  ? "Conheça a coleção"
+                  : "Escolhas da loja"}
               </p>
               <h1 className="text-3xl font-semibold tracking-tight text-gray-950 sm:text-4xl">
-                Destaques da loja
+                Destaques de {storeInfo.name}
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-gray-600 sm:text-base">
-                Descubra peças selecionadas para você.
+                Conheça os produtos da loja.
               </p>
             </div>
           </div>
@@ -353,7 +370,5 @@ const getBannerSource = (asset: string) => {
   return `/${normalized}.png`;
 };
 
-export const getServerSideProps: GetServerSideProps = async ({ req }) => {
-  const storeMetadata = await getStoreMetadata(requestStoreDomain(req));
-  return { props: { products: [], itemsCount: 0, storeMetadata } };
-};
+export const getServerSideProps: GetServerSideProps = ({ req, res }) =>
+  catalogPage(req, res);

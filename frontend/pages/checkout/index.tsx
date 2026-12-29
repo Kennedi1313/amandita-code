@@ -1,3 +1,4 @@
+import { isAvailableQuote, quoteCents } from "@/lib/shippingQuote";
 import { linePrice, priceToCents } from "@/lib/cartPrices";
 import { rememberCheckoutCart } from "@/lib/checkout-cart";
 import { whatsappNumber as normalizeWhatsapp } from "@/lib/whatsapp";
@@ -289,14 +290,7 @@ const Checkout = () => {
             description: quote.delivery_range
               ? `${quote.delivery_range.min} a ${quote.delivery_range.max} dias úteis.`
               : "Entrega calculada pelo Melhor Envio.",
-            fee: Math.round(
-              Number(
-                String(quote.custom_price || quote.price || 0).replace(
-                  ",",
-                  ".",
-                ),
-              ) * 100,
-            ),
+            fee: quoteCents(quote),
             quoteToken: quote.kiziQuoteToken,
           }))
         : [],
@@ -506,9 +500,7 @@ const Checkout = () => {
       .then((response) => {
         if (!active) return;
         const quotes = Array.isArray(response.data) ? response.data : [];
-        const availableQuotes = quotes.filter(
-          (quote: any) => !quote.error && quote.id,
-        );
+        const availableQuotes = quotes.filter(isAvailableQuote);
         setMelhorEnvioQuotes(availableQuotes);
         if (availableQuotes.length === 0) {
           const providerErrors = Array.from(

@@ -1,6 +1,14 @@
-import { Dispatch, Reducer, useEffect, useReducer, useRef } from "react";
+import {
+  useSyncExternalStore,
+  Reducer,
+  useEffect,
+  useReducer,
+  useRef,
+} from "react";
 import { Action, State } from "./use-shopping-favorites";
 
+// Match the anonymous server HTML before exposing this browser's stored state.
+const subscribe = () => () => {};
 const useLocalStorageReducer = (
   key = "",
   reducer: Reducer<State, Action>,
@@ -33,7 +41,12 @@ const useLocalStorageReducer = (
     }
   }, [key, state]);
 
-  return [state, dispatch];
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  return [hydrated ? state : initialValue, dispatch];
 };
 
 export default useLocalStorageReducer;

@@ -116,7 +116,11 @@ export default function Item(props: ItemProps) {
       >
         <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#f4f2ef]">
           <ProductPhoto
-            src={props.profileImageId ? getProductImageUrl(props.id) : null}
+            src={
+              props.profileImageId
+                ? getProductImageUrl(props.id, undefined, storeInfo.domain)
+                : null
+            }
             alt={props.name}
             showLabel
             quality={50}
@@ -183,7 +187,7 @@ export default function Item(props: ItemProps) {
 
       <Share
         productName={props.name}
-        productUrl={"https://www." + storeInfo.domain + "/details/" + props.id}
+        productUrl={"https://" + storeInfo.domain + "/details/" + props.id}
       />
 
       {totalQuantity > 0 && props.promo > 0 && !hasVariations ? (

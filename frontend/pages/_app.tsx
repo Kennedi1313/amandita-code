@@ -56,7 +56,7 @@ export default function App({ Component, pageProps }: AppProps) {
       router.events.off("routeChangeComplete", handleRouteComplete);
     };
   }, [router.events]);
-  const { store: storeInfo, status } = useStoreState();
+  const { store: storeInfo, status } = useStoreState(pageProps.storeMetadata);
   const [slowStart, setSlowStart] = useState(false);
   useEffect(() => {
     if (status !== "loading") return;
@@ -64,6 +64,49 @@ export default function App({ Component, pageProps }: AppProps) {
     return () => window.clearTimeout(timer);
   }, [status]);
   const isNotFoundPage = router.pathname === "/404";
+  useEffect(() => {
+    if (!pageProps.unavailable) return;
+    // A cold stage API may become available after Next has already returned 503.
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const retry = async () => {
+      try {
+        const { getStoreInfo } = await import("@/lib/client");
+        const response = await getStoreInfo();
+        if (active && response.data?.domain === window.location.hostname) {
+          router.reload();
+          return;
+        }
+      } catch {
+        // Remain on the retry screen.
+      }
+      if (active) timer = setTimeout(retry, 30000);
+    };
+    timer = setTimeout(retry, 10000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [pageProps.unavailable, router]);
+  if (pageProps.unavailable) {
+    return (
+      <main role="status" className="mx-auto max-w-lg px-5 py-24 text-center">
+        <Head>
+          <title>Loja temporariamente indisponível</title>
+        </Head>
+        <h1 className="text-2xl font-semibold">
+          A loja está demorando para responder
+        </h1>
+        <p className="my-4">Aguarde um momento e tente abrir novamente.</p>
+        <button
+          className="min-h-11 rounded-lg bg-gray-950 px-5 text-white"
+          onClick={() => router.reload()}
+        >
+          Tentar novamente
+        </button>
+      </main>
+    );
+  }
   if (!storeInfo && !isNotFoundPage) {
     const loading = status === "loading";
     const missing = status === "missing";
@@ -136,6 +179,10 @@ export default function App({ Component, pageProps }: AppProps) {
   return (
     <>
       <Head>
+        <meta
+          name="google-site-verification"
+          content="mghPEugrbz3VbC_q2WQWAF5h-wZVHYf-7nbbenYIbbI"
+        />
         {isNotFoundPage && <title>Página não encontrada | Loja online</title>}
         {isNotFoundPage && <meta name="robots" content="noindex,follow" />}
         {!isNotFoundPage && storeInfo && !isProductPage ? (
@@ -187,10 +234,6 @@ export default function App({ Component, pageProps }: AppProps) {
               name="viewport"
               content="width=device-width, initial-scale=1"
             />
-            <meta
-              name="google-site-verification"
-              content="mghPEugrbz3VbC_q2WQWAF5h-wZVHYf-7nbbenYIbbI"
-            />
             {
               <meta
                 http-equiv="Content-Security-Policy"
@@ -198,14 +241,24 @@ export default function App({ Component, pageProps }: AppProps) {
               />
             }
           </Helmet>
-          <AuthProvider>
+          <AuthProvider
+            publicPage={Boolean(pageProps.storeMetadata) || isNotFoundPage}
+          >
             <PaginationProvider>
               <CartProvider>
                 <FavoritesProvider>
                   <div>
                     {!isNotFoundPage ? <Menu /> : null}
                     <main>
-                      <Component {...pageProps} />
+                      <Component
+                        key={
+                          pageProps.category &&
+                          router.pathname === "/products/[category]"
+                            ? pageProps.category
+                            : pageProps.id
+                        }
+                        {...pageProps}
+                      />
                       {!isNotFoundPage ? <ContactFloating /> : null}
                       {!isNotFoundPage ? <Footer /> : null}
                     </main>

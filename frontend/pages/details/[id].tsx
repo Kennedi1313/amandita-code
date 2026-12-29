@@ -1,5 +1,12 @@
+import { linePrice } from "@/lib/cartPrices";
+import { isAvailableQuote, quoteCents } from "@/lib/shippingQuote";
 import type { GetServerSideProps } from "next";
-import { getStoreMetadata, requestStoreDomain } from "@/lib/storeMetadata";
+import {
+  getStoreMetadata,
+  requestStoreDomain,
+  publicData,
+  unavailable,
+} from "@/lib/storeMetadata";
 import { PhotoPlaceholder } from "@/components/productPhoto";
 import { whatsappNumber as normalizeWhatsapp } from "@/lib/whatsapp";
 import { useEffect, useRef, useState } from "react";
@@ -10,11 +17,7 @@ import { useShoppingFavorites } from "@/hooks/use-shopping-favorites";
 import { BsFillHeartFill, BsHeart, BsWhatsapp } from "react-icons/bs";
 import Head from "next/head";
 import { useShoppingCart } from "@/hooks/use-shopping-cart";
-import {
-  getProductsByIdForDomain,
-  getProductsByCategory,
-  getProductImageUrl,
-} from "@/lib/productClient";
+import { getProductsByCategory, getProductImageUrl } from "@/lib/productClient";
 import { Product } from "@/types/ProductTypes";
 import Image from "next/image";
 import useStoreInfo from "@/hooks/use-store-info";
@@ -318,9 +321,9 @@ export default function Details(props: Product) {
             ? JSON.parse(response.data)
             : response.data;
         (Array.isArray(body) ? body : [])
-          .filter((quote: any) => !quote.error)
+          .filter(isAvailableQuote)
           .forEach((quote: any, index: number) => {
-            const fee = Number(quote.price ?? quote.custom_price ?? 0);
+            const fee = quoteCents(quote) / 100;
             const formatted = new Intl.NumberFormat("pt-BR", {
               style: "currency",
               currency: "BRL",
@@ -379,7 +382,11 @@ export default function Details(props: Product) {
         {imageIds[0] ? (
           <meta
             property="og:image"
-            content={getProductImageUrl(props.id, imageIds[0])}
+            content={getProductImageUrl(
+              props.id,
+              imageIds[0],
+              storeInfo.domain,
+            )}
           />
         ) : null}
         <script
@@ -391,7 +398,7 @@ export default function Details(props: Product) {
               name: props.name,
               description: props.description,
               image: imageIds.map((imageId) =>
-                getProductImageUrl(props.id, imageId),
+                getProductImageUrl(props.id, imageId, storeInfo.domain),
               ),
               url: productUrl,
               brand: { "@type": "Brand", name: storeInfo.name },
@@ -400,13 +407,17 @@ export default function Details(props: Product) {
                 url: productUrl,
                 priceCurrency: "BRL",
                 price: (
-                  Number(String(visiblePrice).replace(/\D/g, "")) / 100
+                  linePrice({
+                    price: visiblePrice,
+                    promo: visiblePromo,
+                    quantity: 1,
+                  }) / 100
                 ).toFixed(2),
                 availability: hasStock
                   ? "https://schema.org/InStock"
                   : "https://schema.org/OutOfStock",
               },
-            }),
+            }).replace(/</g, "\\u003c"),
           }}
         />
       </Head>
@@ -465,7 +476,11 @@ export default function Details(props: Product) {
                       className="group relative h-full w-full cursor-zoom-in"
                     >
                       <Image
-                        src={getProductImageUrl(props.id, img)}
+                        src={getProductImageUrl(
+                          props.id,
+                          img,
+                          storeInfo.domain,
+                        )}
                         alt={props.name}
                         width={768}
                         height={640}
@@ -813,7 +828,7 @@ export default function Details(props: Product) {
             <FiX className="h-6 w-6" />
           </button>
           <Image
-            src={getProductImageUrl(props.id, zoomImageId)}
+            src={getProductImageUrl(props.id, zoomImageId, storeInfo.domain)}
             onError={() => setZoomImageId(null)}
             alt={props.name}
             width={1600}
@@ -861,17 +876,22 @@ export default function Details(props: Product) {
   );
 }
 
-export const getServerSideProps: GetServerSideProps = async ({ params, req }) => {
+export const getServerSideProps: GetServerSideProps = async ({
+  params,
+  req,
+  res,
+}) => {
   const domain = requestStoreDomain(req);
   const id = Number(params?.id);
-  if (!domain || !Number.isSafeInteger(id) || id <= 0) return { notFound: true };
+  if (!domain || !Number.isSafeInteger(id) || id <= 0)
+    return { notFound: true };
   try {
     const [data, storeMetadata] = await Promise.all([
-      getProductsByIdForDomain(id, domain),
+      publicData<Product>(domain, "/products/" + id),
       getStoreMetadata(domain),
     ]);
     return { props: { ...data, storeMetadata } };
-  } catch {
-    return { notFound: true };
+  } catch (error) {
+    return unavailable(res, error);
   }
 };

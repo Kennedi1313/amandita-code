@@ -11,7 +11,9 @@ export const hasProductPromotion = (product: {
   variations?: { promo?: number | string }[];
 }) =>
   Number(product.promo || 0) > 0 ||
-  (product.variations || []).some((variation) => Number(variation.promo || 0) > 0);
+  (product.variations || []).some(
+    (variation) => Number(variation.promo || 0) > 0,
+  );
 
 const getBuildApiBaseUrl = () => {
   return (
@@ -125,9 +127,12 @@ export const getProductsPaginatedNoStore = async (
   }
 };
 
-export const getProductImageUrl = (productId: number | string, imageId?: string) => {
+export const getProductImageUrl = (
+  productId: number | string,
+  imageId?: string,
+  storeDomain = getCurrentStoreDomain(),
+) => {
   const params = new URLSearchParams();
-  const storeDomain = getCurrentStoreDomain();
   if (imageId) {
     params.set("imageId", imageId);
   }
@@ -141,9 +146,7 @@ export const getProductImageUrl = (productId: number | string, imageId?: string)
 
 export const getCategoriesNoStore = async () => {
   try {
-    const res = await axios.get(
-      `${getApiBaseUrl()}/store/categories/no-store`,
-    );
+    const res = await axios.get(`${getApiBaseUrl()}/store/categories/no-store`);
     return res.data;
   } catch (e) {
     throw e;

@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { login as performLogin, loginWithGoogle as performGoogleLogin } from "../../lib/client";
+import {
+  login as performLogin,
+  loginWithGoogle as performGoogleLogin,
+} from "../../lib/client";
 import * as jwtDecode from "jwt-decode";
 interface UserProps {
   username?: string;
@@ -13,7 +16,13 @@ const normalizeAccessToken = (token?: string | null) => {
   return token.replace(/^Bearer\s+/i, "").trim();
 };
 
-const AuthProvider = ({ children }: any) => {
+const AuthProvider = ({
+  children,
+  publicPage,
+}: {
+  children: React.ReactNode;
+  publicPage: boolean;
+}) => {
   const [customer, setCustomer] = useState(null as any);
   const [isClient, setIsClient] = useState(false);
 
@@ -118,7 +127,7 @@ const AuthProvider = ({ children }: any) => {
 
   return (
     <>
-      {isClient ? (
+      {publicPage || isClient ? (
         <AuthContext.Provider
           value={{
             customer,

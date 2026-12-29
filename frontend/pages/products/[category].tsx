@@ -1,3 +1,5 @@
+import type { GetServerSideProps } from "next";
+import { catalogPage } from "@/lib/storeMetadata";
 import { FiChevronDown } from "react-icons/fi";
 import PriceSliders from "@/components/priceSliders";
 import { priceError, priceToCents } from "@/lib/priceFilter";
@@ -16,14 +18,12 @@ import useStoreInfo from "@/hooks/use-store-info";
 const PAGE_SIZE = 8;
 const PROMO_PAGE_SIZE = 50;
 type ProductFilters = {
-  promo: boolean;
   minPrice: string;
   maxPrice: string;
   sort: string;
 };
 
 const DEFAULT_FILTERS: ProductFilters = {
-  promo: false,
   minPrice: "",
   maxPrice: "",
   sort: "newest",
@@ -31,7 +31,6 @@ const DEFAULT_FILTERS: ProductFilters = {
 
 const hasFilters = (filters: ProductFilters) =>
   Boolean(
-    filters.promo ||
     filters.minPrice ||
     filters.maxPrice ||
     filters.sort !== DEFAULT_FILTERS.sort,
@@ -125,19 +124,8 @@ function CategoryFilters({
           </form>
         )}
       </div>
-      <label className="inline-flex h-11 cursor-pointer items-center gap-2 px-1 font-medium">
-        <input
-          type="checkbox"
-          checked={filters.promo}
-          onChange={(event) =>
-            onApply({ ...filters, promo: event.target.checked })
-          }
-          className="h-4 w-4 accent-gray-950"
-        />
-        Em promoção
-      </label>
-      <label className="flex h-11 w-full items-center justify-between gap-3 whitespace-nowrap sm:ml-auto sm:w-auto">
-        Ordenar por
+      <label className="ml-auto flex h-11 min-w-0 items-center">
+        <span className="sr-only">Ordenar por</span>
         <select
           value={filters.sort}
           onChange={(event) =>
@@ -159,7 +147,7 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   const [productList, setProductList] = useState<Product[]>(products);
   const [productListSize, setProductListSize] = useState<number>(itemsCount);
   const { currentPage, setCurrentPage } = usePagination();
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState(DEFAULT_FILTERS);
   const storeInfo = useStoreInfo();
@@ -205,7 +193,6 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
         currentPage,
         undefined,
         {
-          promo: appliedFilters.promo,
           minPrice: priceToCents(appliedFilters.minPrice),
           maxPrice: priceToCents(appliedFilters.maxPrice),
           sort: appliedFilters.sort,
@@ -229,11 +216,18 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   }, [category, currentPage, appliedFilters, isPromotionsPage]);
 
   useEffect(() => {
+    if (currentPage === 0 && appliedFilters === DEFAULT_FILTERS) {
+      setProductList(products);
+      setProductListSize(itemsCount);
+      setLoading(false);
+      setLoadError(false);
+      return;
+    }
     fetchProducts();
     return () => {
       latestRequest.current = null;
     };
-  }, [fetchProducts]);
+  }, [fetchProducts, appliedFilters, currentPage, products, itemsCount]);
 
   const hasAppliedFilters = hasFilters(appliedFilters);
 
@@ -242,7 +236,6 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   const activeLabels = [
     low !== null && `A partir de ${formatCurrency(low)}`,
     high !== null && `Até ${formatCurrency(high)}`,
-    appliedFilters.promo && "Em promoção",
     appliedFilters.sort === "price_asc" && "Menor preço",
     appliedFilters.sort === "price_desc" && "Maior preço",
     appliedFilters.sort === "name" && "Nome",
@@ -419,20 +412,13 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   );
 }
 
-export async function getStaticPaths() {
-  return { paths: [], fallback: "blocking" };
-}
-
-export const getStaticProps = async ({
+export const getServerSideProps: GetServerSideProps = ({
   params,
-}: {
-  params: { category: string };
+  req,
+  res,
 }) => {
-  const { category } = params;
-  try {
-    //const data = await getProductsByCategoryNoStore(category, 0);
-    return { props: { products: [], category, itemsCount: 0 } };
-  } catch (err) {
-    return { props: { products: [], category, itemsCount: 0 } };
-  }
+  const category = params?.category;
+  if (typeof category !== "string" || !category)
+    return Promise.resolve({ notFound: true });
+  return catalogPage(req, res, category);
 };
