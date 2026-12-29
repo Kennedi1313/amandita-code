@@ -141,9 +141,11 @@ public class MelhorEnvioOauthController {
 
                 store.setMelhorEnvioAccessToken(accessToken);
                 store.setMelhorEnvioRefreshToken(refreshToken);
+                store.setMelhorEnvioCompanyId(null);
+                store.setMelhorEnvioOriginAddress(null);
                 try {
                     syncMelhorEnvioOrigin(store, accessToken);
-                } catch (RuntimeException syncException) {
+                } catch (RuntimeException | IOException syncException) {
                     // A conexão OAuth continua válida mesmo quando a conta não libera
                     // a consulta de empresas/endereço (por exemplo, 403 no sandbox).
                     System.err.println("Não foi possível sincronizar o endereço de postagem do Melhor Envio: "
@@ -154,18 +156,63 @@ public class MelhorEnvioOauthController {
                 String painelUrl = adminUrl + "/dashboard/shipping?melhorenvio=connected";
                 response.sendRedirect(painelUrl);
             } else {
-                response.sendRedirect(adminUrl + "/ship");
+                response.sendRedirect(adminUrl + "/dashboard/shipping?melhorenvio=error");
             }
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
+    @PostMapping("/origin")
+    public PickupAddress updateOrigin(HttpServletRequest request,
+                                      @RequestBody(required = false) PickupAddress manual) throws IOException {
+        Long storeId = (Long) request.getAttribute("storeId");
+        Store store = storeDao.findById(storeId)
+                .orElseThrow(() -> new IllegalArgumentException("Loja não identificada."));
+        if (store.getPlan() != StorePlan.COMPLETE || StringUtils.isBlank(store.getMelhorEnvioAccessToken())) {
+            throw new IllegalStateException("Conecte a conta do Melhor Envio no plano Completo.");
+        }
+        if (manual != null) {
+            if (!validOrigin(manual)) {
+                throw new IllegalArgumentException("Confira CEP, rua, número, bairro, cidade e UF da postagem.");
+            }
+            store.setMelhorEnvioOriginAddress(manual);
+        } else {
+            store.setMelhorEnvioOriginAddress(null);
+            syncMelhorEnvioOrigin(store, store.getMelhorEnvioAccessToken());
+            if (!validOrigin(store.getMelhorEnvioOriginAddress())) {
+                throw new IllegalStateException("Confira e informe o endereço de postagem manualmente.");
+            }
+        }
+        storeDao.insertStore(store);
+        return store.getMelhorEnvioOriginAddress();
+    }
+
+    static boolean validOrigin(PickupAddress origin) {
+        return origin != null && StringUtils.isNoneBlank(origin.street(), origin.number(),
+                origin.district(), origin.city(), origin.state(), origin.zip())
+                && origin.zip().matches("[0-9]{5}-?[0-9]{3}")
+                && origin.state().matches("[A-Za-z]{2}");
+    }
+
     private void syncMelhorEnvioOrigin(Store store, String accessToken) throws IOException {
+        try {
+            JSONArray addresses = responseArray(getMelhorEnvio(accessToken, "/api/v2/me/addresses"), "addresses");
+            if (addresses.length() == 1 && addresses.optJSONObject(0) != null) {
+                PickupAddress address = toPickupAddress(addresses.getJSONObject(0));
+                if (validOrigin(address)) {
+                    store.setMelhorEnvioOriginAddress(address);
+                    return;
+                }
+            }
+            if (addresses.length() > 1) return; // The merchant must select the intended origin.
+        } catch (IllegalStateException | org.json.JSONException ignored) {
+            // Some accounts only expose company or profile addresses.
+        }
         try {
             String companiesBody = getMelhorEnvio(accessToken, "/api/v2/me/companies");
             JSONArray companies = responseArray(companiesBody, "companies");
-            if (!companies.isEmpty()) {
+            if (companies.length() == 1) {
                 JSONObject company = companies.getJSONObject(0);
                 String companyId = String.valueOf(company.opt("id"));
                 store.setMelhorEnvioCompanyId(companyId);
@@ -173,10 +220,12 @@ public class MelhorEnvioOauthController {
                 String addressesBody = getMelhorEnvio(accessToken,
                         "/api/v2/me/companies/" + companyId + "/addresses");
                 JSONArray addresses = responseArray(addressesBody, "addresses");
-                if (!addresses.isEmpty()) {
+                if (addresses.length() == 1) {
                     PickupAddress incomingAddress = toPickupAddress(addresses.getJSONObject(0));
-                    store.setMelhorEnvioOriginAddress(incomingAddress);
-                    return;
+                    if (validOrigin(incomingAddress)) {
+                        store.setMelhorEnvioOriginAddress(incomingAddress);
+                        return;
+                    }
                 }
             }
         } catch (RuntimeException ignored) {
@@ -188,19 +237,20 @@ public class MelhorEnvioOauthController {
             String profileBody = getMelhorEnvio(accessToken, "/api/v2/me");
             JSONObject profile = new JSONObject(profileBody);
             JSONArray profileAddresses = profile.optJSONArray("addresses");
-            if (profileAddresses != null && !profileAddresses.isEmpty()) {
+            if (profileAddresses != null && profileAddresses.length() == 1) {
                 Object rawAddress = profileAddresses.get(0);
                 JSONObject address = rawAddress instanceof JSONObject
                         ? (JSONObject) rawAddress
                         : new JSONObject().put("id", String.valueOf(rawAddress));
                 String addressId = address.has("id") ? address.optString("id", "") : "";
                 if (address.has("postal_code")) {
-                    store.setMelhorEnvioOriginAddress(toPickupAddress(address));
+                    if (validOrigin(toPickupAddress(address))) store.setMelhorEnvioOriginAddress(toPickupAddress(address));
                     return;
                 }
-                if (StringUtils.isNotBlank(addressId)) {
-                    store.setMelhorEnvioOriginAddress(toPickupAddress(
-                            new JSONObject(getMelhorEnvio(accessToken, "/api/v2/me/addresses/" + addressId))));
+                if (addressId.matches("[a-zA-Z0-9-]+")) {
+                    PickupAddress resolved = toPickupAddress(
+                            new JSONObject(getMelhorEnvio(accessToken, "/api/v2/me/addresses/" + addressId)));
+                    if (validOrigin(resolved)) store.setMelhorEnvioOriginAddress(resolved);
                     return;
                 }
             }
@@ -211,7 +261,7 @@ public class MelhorEnvioOauthController {
         store.setMelhorEnvioOriginAddress(null);
     }
 
-    private PickupAddress toPickupAddress(JSONObject address) {
+    static PickupAddress toPickupAddress(JSONObject address) {
         Object stateValue = address.has("state") ? address.opt("state") : address.opt("state_abbr");
         String state = stateValue instanceof JSONObject
                 ? ((JSONObject) stateValue).optString("state_abbr", "")
@@ -224,7 +274,7 @@ public class MelhorEnvioOauthController {
         }
         Object cityValue = address.opt("city");
         String city = cityValue instanceof JSONObject
-                ? ((JSONObject) cityValue).optString("city", "")
+                ? ((JSONObject) cityValue).optString("city", ((JSONObject) cityValue).optString("name", ""))
                 : String.valueOf(cityValue == null ? "" : cityValue);
         if (cityValue instanceof JSONObject) {
             JSONObject cityObject = (JSONObject) cityValue;
@@ -241,16 +291,6 @@ public class MelhorEnvioOauthController {
                 city,
                 state,
                 address.optString("complement", address.optString("reference", "")));
-    }
-
-    private PickupAddress mergeOriginAddress(PickupAddress previous, PickupAddress incoming) {
-        if (previous == null || StringUtils.isNotBlank(incoming.state())) return incoming;
-        if (StringUtils.equals(StringUtils.deleteWhitespace(previous.zip()),
-                StringUtils.deleteWhitespace(incoming.zip()))) {
-            return new PickupAddress(incoming.zip(), incoming.street(), incoming.number(),
-                    incoming.district(), incoming.city(), previous.state(), incoming.reference());
-        }
-        return incoming;
     }
 
     private JSONArray responseArray(String body, String namedField) {

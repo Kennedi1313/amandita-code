@@ -127,6 +127,9 @@ public class MelhorEnvioShipmentService {
                     .orElseThrow(() -> new IllegalStateException("Cadastre o CNPJ da loja antes de usar NF-e."));
             ownerDocument = onlyDigits(storeOwner.getCpf());
         }
+        if (ownerDocument.length() != 11 && ownerDocument.length() != 14) {
+            throw new IllegalStateException("Informe o CPF no perfil do lojista ou o CNPJ da loja antes de gerar a etiqueta.");
+        }
         if (ownerDocument.length() != 14 && StringUtils.isNotBlank(invoiceKey)) {
             throw new IllegalStateException("Cadastre um CNPJ válido da loja antes de gerar etiqueta com NF-e.");
         }
@@ -165,10 +168,10 @@ public class MelhorEnvioShipmentService {
                 sale.getShippingAddressCity(),
                 sale.getShippingAddressState(),
                 sale.getShippingZip(),
-                sale.getCustomer() == null ? "" : sale.getCustomer().getName(),
-                sale.getCustomer() == null ? "" : sale.getCustomer().getCpf(),
-                sale.getCustomer() == null ? "" : sale.getCustomer().getPhone(),
-                sale.getCustomer() == null ? "" : sale.getCustomer().getEmail(),
+                sale.getCustomer() == null ? sale.getGuestName() : sale.getCustomer().getName(),
+                sale.getCustomer() == null ? sale.getGuestCpf() : sale.getCustomer().getCpf(),
+                sale.getCustomer() == null ? sale.getGuestPhone() : sale.getCustomer().getPhone(),
+                sale.getCustomer() == null ? sale.getGuestEmail() : sale.getCustomer().getEmail(),
                 "",
                 ""
         );

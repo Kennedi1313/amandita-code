@@ -1,3 +1,4 @@
+import ShippingOrigin from "./components/ShippingOrigin.jsx";
 import { PHOTO_TYPES, photoErrorMessage, preparePhoto } from "./services/photos.js";
 import { useEffect, useState } from "react";
 import {
@@ -158,7 +159,7 @@ const StoreSettings = ({ section = "store" }) => {
     }
     const melhorEnvioResult = new URLSearchParams(window.location.search).get("melhorenvio");
     if (melhorEnvioResult === "connected") {
-      successNotification("Melhor Envio conectado", "A loja já pode calcular opções de frete no checkout.");
+      successNotification("Melhor Envio conectado", "Confira o endereço de postagem e as medidas dos produtos antes de vender.");
       setMelhorEnvioOpen(true);
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (melhorEnvioResult === "error") {
@@ -918,20 +919,10 @@ const StoreSettings = ({ section = "store" }) => {
                               : "○ Nenhuma conta Melhor Envio conectada"}
                           </Text>
                           {melhorEnvioConfigured && (
-                            <Box mt={3} p={3} borderWidth="1px" borderColor="green.100" borderRadius="md" bg="green.50">
-                              <Text fontSize="xs" fontWeight="bold" color="green.800" textTransform="uppercase">
-                                Endereço de postagem sincronizado
-                              </Text>
-                              {store.melhorEnvioOriginAddress?.zip ? (
-                                <Text fontSize="sm" color="gray.700" mt={1}>
-                                  {store.melhorEnvioOriginAddress.street}, {store.melhorEnvioOriginAddress.number} — {store.melhorEnvioOriginAddress.district}, {store.melhorEnvioOriginAddress.city}/{store.melhorEnvioOriginAddress.state} — CEP {store.melhorEnvioOriginAddress.zip}
-                                </Text>
-                              ) : (
-                                <Text fontSize="sm" color="orange.700" mt={1}>
-                                  Não encontramos um endereço de postagem nessa conta. Reconecte após configurá-lo no Melhor Envio.
-                                </Text>
-                              )}
-                            </Box>
+                            <ShippingOrigin
+                              address={store.melhorEnvioOriginAddress}
+                              onSave={(address) => updateField("melhorEnvioOriginAddress", address)}
+                            />
                           )}
                           <Button
                             mt={4}

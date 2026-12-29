@@ -294,3 +294,6 @@ export const getProductReviews = () =>
 
 export const updateProductReviewStatus = (id, status) =>
   axios.patch(`${getUrl()}/api/v1/reviews/admin/${id}`, { status }, getStoreConfig());
+
+export const saveShippingOrigin = (address = null) =>
+  axios.post(`${getUrl()}/api/v1/melhorenvio/origin`, address, getAuthConfig());
