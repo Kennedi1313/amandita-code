@@ -300,3 +300,18 @@ export const confirmReceipt = (saleId: string | number, guestToken?: string) => 
     ? axios.post(base + "guest-sale/" + saleId + "/receipt", { token: guestToken }, getStoreRequestConfig())
     : axios.post(base + "sale/" + saleId + "/receipt", {}, getAuthConfig());
 };
+
+export const createGuestReview = (
+  saleId: string,
+  payload: {
+    token: string;
+    saleItemId: number;
+    rating: number;
+    comment: string;
+  },
+) =>
+  axios.post(
+    `${getUrl()}/payment/mercadopago/guest-sale/${saleId}/reviews`,
+    payload,
+    getStoreRequestConfig(),
+  );

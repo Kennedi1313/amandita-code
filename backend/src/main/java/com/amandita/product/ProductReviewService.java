@@ -24,15 +24,35 @@ public class ProductReviewService {
 
     @Transactional
     public ProductReviewResponse create(Long storeId, Customer customer, ProductReviewRequest request) {
-        if (request.rating() == null || request.rating() < 1 || request.rating() > 5) {
-            throw new IllegalArgumentException("A avaliação deve ter uma nota de 1 a 5.");
-        }
         SaleItem item = saleItems.findByIdAndStoreId(request.saleItemId(), storeId)
                 .orElseThrow(() -> new IllegalArgumentException("Item de compra não encontrado."));
         Sale sale = item.getSale();
         if (sale.getStore() == null || !storeId.equals(sale.getStore().getId())
                 || sale.getCustomer() == null || !customer.getId().equals(sale.getCustomer().getId())) {
             throw new AccessDeniedException("Este item não pertence às suas compras nesta loja.");
+        }
+        return save(storeId, item, customer, request);
+    }
+
+    public boolean alreadyReviewed(Long itemId) {
+        return reviews.existsBySaleItemId(itemId);
+    }
+
+    // Called within the transaction holding the authenticated guest order lock.
+    public ProductReviewResponse createGuest(Sale order, ProductReviewRequest request) {
+        if (order.getGuestAccessTokenHash() == null || request.saleItemId() == null) {
+            throw new AccessDeniedException("Pedido de convidado inválido.");
+        }
+        SaleItem item = order.getSaleItems().stream()
+                .filter(candidate -> request.saleItemId().equals(candidate.getId()))
+                .findFirst().orElseThrow(() -> new AccessDeniedException("Item inválido."));
+        return save(order.getStore().getId(), item, null, request);
+    }
+
+    private ProductReviewResponse save(Long storeId, SaleItem item, Customer customer, ProductReviewRequest request) {
+        Sale sale = item.getSale();
+        if (request.rating() == null || request.rating() < 1 || request.rating() > 5) {
+            throw new IllegalArgumentException("A avaliação deve ter uma nota de 1 a 5.");
         }
         if (!"ENTREGUE".equalsIgnoreCase(sale.getStatus())) {
             throw new IllegalStateException("Você poderá avaliar o produto quando o pedido for marcado como entregue.");
@@ -46,7 +66,8 @@ public class ProductReviewService {
         review.setSaleItem(item);
         review.setSale(sale);
         review.setCustomer(customer);
-        review.setReviewerName(customer.getName() == null ? "Cliente verificado" : customer.getName());
+        review.setReviewerName(customer == null || customer.getName() == null
+                ? "Cliente verificado" : customer.getName());
         review.setRating(request.rating());
         review.setTitle(clean(request.title(), 120));
         review.setComment(clean(request.comment(), 3000));

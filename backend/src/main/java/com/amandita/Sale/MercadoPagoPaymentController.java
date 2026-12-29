@@ -1,6 +1,10 @@
 package com.amandita.Sale;
 
 import com.amandita.customer.Customer;
+import com.amandita.product.ProductReviewRequest;
+import com.amandita.product.ProductReviewService;
+import java.util.List;
+import org.springframework.security.access.AccessDeniedException;
 import org.apache.commons.lang3.StringUtils;
 import jakarta.transaction.Transactional;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,9 +36,12 @@ public class MercadoPagoPaymentController {
     private final MercadoPagoCheckoutService checkoutService;
     private final MercadoPagoWebhookService webhookService;
     private final SaleDao saleDao;
+    private final ProductReviewService reviews;
 
     public MercadoPagoPaymentController(MercadoPagoCheckoutService checkoutService,
-                                       MercadoPagoWebhookService webhookService, SaleDao saleDao) {
+                                       MercadoPagoWebhookService webhookService, SaleDao saleDao,
+                                       ProductReviewService reviews) {
+        this.reviews = reviews;
         this.checkoutService = checkoutService;
         this.webhookService = webhookService;
         this.saleDao = saleDao;
@@ -99,6 +106,7 @@ public class MercadoPagoPaymentController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
+    @Transactional
     @GetMapping("/guest-sale/{saleId}")
     public ResponseEntity<?> guestSaleStatus(@PathVariable Long saleId,
                                              @RequestParam String token,
@@ -138,6 +146,32 @@ public class MercadoPagoPaymentController {
                 && tokenMatches(sale.getGuestAccessTokenHash(), receipt.token()));
     }
 
+    public record GuestReview(String token, Long saleItemId, Integer rating, String comment) {}
+
+    @Transactional
+    @PostMapping("/guest-sale/{saleId}/reviews")
+    public ResponseEntity<?> reviewGuestItem(@PathVariable Long saleId, HttpServletRequest request,
+                                              @RequestBody GuestReview body) {
+        Long storeId = (Long) request.getAttribute("storeId");
+        if (storeId == null || StringUtils.isBlank(body.token())) return ResponseEntity.notFound().build();
+        Sale sale = saleDao.findByIdForUpdate(saleId)
+                .filter(order -> storeId.equals(order.getStore().getId()))
+                .filter(order -> order.getGuestAccessTokenHash() != null
+                        && tokenMatches(order.getGuestAccessTokenHash(), body.token()))
+                .orElse(null);
+        if (sale == null) return ResponseEntity.notFound().build();
+        try {
+            var review = new ProductReviewRequest(body.saleItemId(), body.rating(), null, body.comment());
+            return ResponseEntity.ok(reviews.createGuest(sale, review));
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        }
+    }
+
     private ResponseEntity<?> receive(Long saleId, HttpServletRequest request,
                                       java.util.function.Predicate<Sale> ownsOrder) {
         Long storeId = (Long) request.getAttribute("storeId");
@@ -156,7 +190,19 @@ public class MercadoPagoPaymentController {
     }
 
     private MercadoPagoSaleStatus statusOf(Sale sale) {
-        return new MercadoPagoSaleStatus(sale.getId(), sale.getStatus(), sale.getShippingMethod());
+        boolean delivered = "ENTREGUE".equals(sale.getStatus());
+        String trackingCode = delivered || "ENVIADO".equals(sale.getStatus())
+                ? StringUtils.firstNonBlank(sale.getMelhorEnvioTrackingCode(), sale.getExternalTrackingCode())
+                : null;
+        List<ReviewItem> items = List.of();
+        if (delivered && sale.getGuestAccessTokenHash() != null && sale.getSaleItems() != null) {
+            items = sale.getSaleItems().stream()
+                    .map(item -> new ReviewItem(item.getId(), item.getProduct().getName(),
+                            reviews.alreadyReviewed(item.getId())))
+                    .toList();
+        }
+        return new MercadoPagoSaleStatus(sale.getId(), sale.getStatus(), sale.getShippingMethod(),
+                trackingCode, items);
     }
 
     private boolean tokenMatches(String savedHash, String token) {
@@ -187,6 +233,9 @@ public class MercadoPagoPaymentController {
         throw new IllegalArgumentException("Cliente autenticado não identificado.");
     }
 
-    public record MercadoPagoSaleStatus(Long saleId, String status, String shippingMethod) {}
+    public record ReviewItem(Long saleItemId, String productName, boolean reviewed) {}
+
+    public record MercadoPagoSaleStatus(Long saleId, String status, String shippingMethod,
+                                        String trackingCode, List<ReviewItem> items) {}
 
 }

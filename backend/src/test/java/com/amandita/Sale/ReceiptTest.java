@@ -3,6 +3,12 @@ package com.amandita.Sale;
 import com.amandita.customer.Customer;
 import com.amandita.exception.RequestValidationException;
 import com.amandita.product.ProductService;
+import com.amandita.product.Product;
+import com.amandita.product.ProductReview;
+import com.amandita.product.ProductReviewRepository;
+import com.amandita.product.ProductReviewService;
+import com.amandita.product.ProductReviewResponse;
+import com.amandita.store.StoreDao;
 import com.amandita.store.Store;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +26,10 @@ import static org.mockito.Mockito.*;
 
 class ReceiptTest {
     final SaleDao dao = mock(SaleDao.class);
-    final MercadoPagoPaymentController controller = new MercadoPagoPaymentController(null, null, dao);
+    final ProductReviewRepository reviews = mock(ProductReviewRepository.class);
+    final StoreDao stores = mock(StoreDao.class);
+    final MercadoPagoPaymentController controller = new MercadoPagoPaymentController(null, null, dao,
+            new ProductReviewService(reviews, null, stores));
     final MockHttpServletRequest request = new MockHttpServletRequest();
     final Sale sale = new Sale();
     final Customer buyer = new Customer();
@@ -90,5 +99,52 @@ class ReceiptTest {
         assertEquals(200, receive(buyer));
         assertThrows(RequestValidationException.class, () -> products.updateSaleStatus(1L, "ENVIADO", 3L));
         assertEquals("ENTREGUE", sale.getStatus());
+    }
+
+    @Test
+    void guestTracksAndReviewsOnlyDeliveredItemWithValidLink() throws Exception {
+        sale.setGuestAccessTokenHash(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest("private".getBytes(StandardCharsets.UTF_8))));
+        sale.setMelhorEnvioTrackingCode("PAC123");
+        Product product = new Product();
+        product.setName("Caixa");
+        SaleItem item = new SaleItem();
+        item.setId(9L);
+        item.setProduct(product);
+        item.setSale(sale);
+        sale.setSaleItems(List.of(item));
+        when(dao.findByIdAndStoreId(1L, 3L)).thenReturn(Optional.of(sale));
+        when(stores.findById(3L)).thenReturn(Optional.of(sale.getStore()));
+        when(reviews.save(any(ProductReview.class))).thenAnswer(call -> call.getArgument(0));
+
+        var sent = guestStatus();
+        assertEquals("PAC123", sent.trackingCode());
+        assertTrue(sent.items().isEmpty());
+        var valid = new MercadoPagoPaymentController.GuestReview("private", 9L, 5, "Ótimo");
+        assertEquals(409, controller.reviewGuestItem(1L, request, valid).getStatusCode().value());
+        sale.setStatus("ENTREGUE");
+        request.setAttribute("storeId", 2L);
+        assertEquals(404, controller.reviewGuestItem(1L, request, valid).getStatusCode().value());
+        request.setAttribute("storeId", 3L);
+        for (var invalid : List.of(
+                new MercadoPagoPaymentController.GuestReview("wrong", 9L, 5, ""),
+                new MercadoPagoPaymentController.GuestReview("private", 8L, 5, ""))) {
+            assertEquals(404, controller.reviewGuestItem(1L, request, invalid).getStatusCode().value());
+        }
+        var badRating = new MercadoPagoPaymentController.GuestReview("private", 9L, 6, "");
+        assertEquals(400, controller.reviewGuestItem(1L, request, badRating).getStatusCode().value());
+        assertFalse(guestStatus().items().get(0).reviewed());
+        var response = controller.reviewGuestItem(1L, request, valid);
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("Cliente verificado", ((ProductReviewResponse) response.getBody()).reviewerName());
+        when(reviews.existsBySaleItemId(9L)).thenReturn(true);
+        assertTrue(guestStatus().items().get(0).reviewed());
+        assertEquals(409, controller.reviewGuestItem(1L, request, valid).getStatusCode().value());
+        verify(reviews).save(any(ProductReview.class));
+    }
+
+    private MercadoPagoPaymentController.MercadoPagoSaleStatus guestStatus() {
+        return (MercadoPagoPaymentController.MercadoPagoSaleStatus)
+                controller.guestSaleStatus(1L, "private", request).getBody();
     }
 }

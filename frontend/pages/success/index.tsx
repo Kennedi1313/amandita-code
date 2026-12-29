@@ -1,3 +1,4 @@
+import GuestReview, { type ReviewItem } from "@/components/guestReview";
 import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
 import { consumeCheckoutCart } from "@/lib/checkout-cart";
 import { useEffect, useState } from "react";
@@ -24,6 +25,9 @@ const Success = () => {
   const [checkingTimedOut, setCheckingTimedOut] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [method, setMethod] = useState<string>();
+  const [trackingCode, setTrackingCode] = useState<string>();
+  const [items, setItems] = useState<ReviewItem[]>([]);
+  const [receiptConfirmed, setReceiptConfirmed] = useState(false);
   const [lookupFailed, setLookupFailed] = useState(false);
   const supportedProvider =
     router.query.provider === "mercadopago" ||
@@ -68,6 +72,8 @@ const Success = () => {
           ).toUpperCase();
           if (!cancelled) {
             setMethod(response.data?.shippingMethod);
+            setTrackingCode(response.data?.trackingCode);
+            setItems(response.data?.items ?? []);
             setSaleStatus(status);
           }
           if (
@@ -95,7 +101,7 @@ const Success = () => {
     return () => {
       cancelled = true;
     };
-  }, [router.isReady, supportedProvider, saleId, guestToken]);
+  }, [router.isReady, supportedProvider, saleId, guestToken, receiptConfirmed]);
 
   if (
     router.isReady &&
@@ -217,12 +223,54 @@ const Success = () => {
         </p>
 
         <p className="mt-2 font-semibold">Pedido #{saleId}</p>
+        {["ENVIADO", "ENTREGUE"].includes(saleStatus) &&
+          (trackingCode ? (
+            <div className="mx-auto mt-4 max-w-md rounded-lg bg-blue-50 p-4 text-blue-950">
+              <p className="break-all">
+                Código de rastreio: <strong>{trackingCode}</strong>
+              </p>
+              {method?.startsWith("melhor_envio:") && (
+                <a
+                  href={`https://www.melhorrastreio.com.br/rastreio/${encodeURIComponent(trackingCode)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+                >
+                  Acompanhar pedido no Melhor Rastreio
+                </a>
+              )}
+            </div>
+          ) : method?.startsWith("melhor_envio:") &&
+            saleStatus === "ENVIADO" ? (
+            <p className="mt-3 text-sm">
+              A transportadora ainda não liberou o código de rastreio.
+            </p>
+          ) : null)}
+        {saleStatus === "ENTREGUE" &&
+          guestToken &&
+          saleId &&
+          items.length > 0 && (
+            <section className="mx-auto mt-6 max-w-md">
+              <h2 className="text-xl font-semibold">Avaliações da compra</h2>
+              {items.map((item) => (
+                <GuestReview
+                  key={item.saleItemId}
+                  saleId={saleId}
+                  token={guestToken}
+                  item={item}
+                />
+              ))}
+            </section>
+          )}
         {saleStatus === "ENVIADO" && saleId && (
           <OrderReceipt
             saleId={saleId}
             guestToken={guestToken}
             method={method}
-            onReceived={() => setSaleStatus("ENTREGUE")}
+            onReceived={() => {
+              setSaleStatus("ENTREGUE");
+              setReceiptConfirmed(true);
+            }}
           />
         )}
         {!paymentRejected && saleStatus !== "ENTREGUE" && (
@@ -251,7 +299,7 @@ const Success = () => {
             <p className="mt-2 font-semibold text-gray-950">Acompanhe</p>
             <p className="mt-1 text-sm text-gray-600">
               {isGuestOrder
-                ? "Salve este link privado. Quem tiver o link poderá confirmar o recebimento."
+                ? "Guarde este link em segurança. Quem tiver acesso poderá confirmar o recebimento e avaliar a compra."
                 : "Status, produtos e detalhes ficam salvos em Minhas compras."}
             </p>
           </div>
