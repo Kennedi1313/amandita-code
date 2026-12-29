@@ -1,5 +1,4 @@
 import { Dispatch, Reducer, useEffect, useReducer, useRef } from "react";
-import { isClient } from "@/lib/utils";
 import { Action } from "./use-shopping-cart";
 import { Cart } from "@/types/ProductTypes";
 
@@ -33,7 +32,7 @@ const useLocalStorageReducer = (
     } catch (error) {
       console.error(`Unable to store new value for ${key} in localStorage.`);
     }
-  }, [state]);
+  }, [key, state]);
 
   return [state, dispatch];
 };

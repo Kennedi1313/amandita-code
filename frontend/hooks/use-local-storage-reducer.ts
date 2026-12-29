@@ -1,5 +1,4 @@
 import { Dispatch, Reducer, useEffect, useReducer, useRef } from "react";
-import { isClient } from "@/lib/utils";
 import { Action, State } from "./use-shopping-favorites";
 
 const useLocalStorageReducer = (
@@ -32,7 +31,7 @@ const useLocalStorageReducer = (
     } catch (error) {
       console.error(`Unable to store new value for ${key} in localStorage.`);
     }
-  }, [state]);
+  }, [key, state]);
 
   return [state, dispatch];
 };

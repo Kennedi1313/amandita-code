@@ -51,3 +51,10 @@ The service is available at `http://localhost:3000`.
 - When running with Docker Compose, the frontend is configured to talk to the backend at `http://amandita-api:8080`.
  - When running with Docker Compose, the frontend is configured to talk to the backend using host-accessible URL `http://localhost:8080`.
 - Use the root `docker-compose.yml` to run the full application with the database, backend, admin UI, and storefront.
+
+## Validação no stage
+
+Use Node 24 e `npm ci` para reproduzir o lockfile. A vitrine usa Next.js 16
+com Pages Router. `npm run build` usa webpack e `npm run lint` executa
+ESLint separadamente. React 18 ainda é usado neste projeto. Planeje testar
+o React 19 antes de atualizar o Next.js para a próxima versão principal.

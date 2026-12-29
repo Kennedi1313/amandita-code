@@ -167,7 +167,7 @@ export const FavoritesProvider = ({
         },
         dispatch,
       ] as [State, Dispatch<Action>],
-    [favorites, currency],
+    [favorites, dispatch],
   );
 
   return (

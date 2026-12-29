@@ -152,7 +152,7 @@ export const CartProvider = ({ currency = "BRL", children = null }: Props) => {
         },
         dispatch,
       ] as [Cart, Dispatch<Action>],
-    [cart, currency],
+    [cart, currency, dispatch],
   );
 
   return (
