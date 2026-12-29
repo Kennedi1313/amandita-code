@@ -4109,3 +4109,13 @@ body {
   .store-start > div { flex-direction: column; }
   .store-start .button { width: 100%; }
 }
+
+.login-store-form .switch-account {
+  justify-self: start;
+  min-height: 44px;
+  color: #27523d;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}

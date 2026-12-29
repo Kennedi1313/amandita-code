@@ -170,6 +170,13 @@ const Checkout = () => {
   }, [cartDetails]);
 
   useEffect(() => {
+    // A browser restoring this page from the payment provider may keep its React state.
+    const onReturn = () => setLoading(false);
+    window.addEventListener("pageshow", onReturn);
+    return () => window.removeEventListener("pageshow", onReturn);
+  }, []);
+
+  useEffect(() => {
     setHasMounted(true);
     if (!paymentConfigured) {
       setGuestDraftLoaded(isWhatsAppOnly);
@@ -811,7 +818,7 @@ const Checkout = () => {
           !product.name.includes(product.variationLabel)
             ? ` (${product.variationLabel})`
             : "";
-        return `- ${product.quantity}x ${product.name}${variation}`;
+        return `- ${product.quantity}x ${product.name}${variation} · ${formatCurrency(linePrice(product))}`;
       })
       .join("\n");
     const addressText =
@@ -861,14 +868,13 @@ const Checkout = () => {
           "O Mercado Pago não enviou o link de pagamento. Tente novamente.",
         );
       rememberCheckoutCart(response.data.saleId, cartDetails);
-      window.location.href = response.data.checkoutUrl;
+      window.location.assign(response.data.checkoutUrl);
     } catch (error: any) {
       const errorMessage =
         error.response?.data?.message ||
         (typeof error.response?.data === "string" ? error.response.data : "") ||
         "Não foi possível abrir o Mercado Pago. Tente novamente.";
       toast.error(errorMessage);
-    } finally {
       setLoading(false);
     }
   };
@@ -1979,9 +1985,12 @@ const Checkout = () => {
             </section>
           </div>
           <section className="lg:mt-[7.7rem] h-fit rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-            <h2 className="text-lg font-semibold text-gray-950">
-              Resumo do pedido
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-gray-950">Resumo do pedido</h2>
+              <Link href="/cart" className="inline-flex min-h-11 items-center text-sm underline">
+                Editar itens
+              </Link>
+            </div>
             <div className="mt-4 text-sm">
               <div className="border-b border-gray-100 pb-3">
                 <ul className="mt-2 divide-y divide-gray-100">

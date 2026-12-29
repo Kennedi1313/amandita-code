@@ -1,6 +1,10 @@
+import {
+  profileValidationSchema,
+  addressValidationSchema,
+} from "@/lib/customerValidation";
 import { useAuth } from "../../components/Context/authContext";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "react-hot-toast";
 import * as Yup from "yup";
 import CreateCustomerForm from "@/components/createCustomerForm";
@@ -11,32 +15,25 @@ const Signup = () => {
   const { customer, setCustomerFromToken } = useAuth();
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
-  const [validationSchema] = useState(
-    Yup.object({
-      name: Yup.string().required("*campo obrigatório"),
+  const destination =
+    useSearchParams().get("redirect") === "/checkout"
+      ? "/checkout"
+      : "/account";
+  const validationSchema = profileValidationSchema
+    .concat(addressValidationSchema)
+    .shape({
       email: Yup.string()
-        .email("Email tem um formato inválido")
-        .required("*campo obrigatório"),
+        .trim()
+        .email("Confira o formato do e-mail.")
+        .required("Informe seu e-mail."),
       password: Yup.string()
-        .min(4, "mínimo 4 dígitos")
-        .max(15, "máximo 15 dígitos")
-        .required("*campo obrigatório"),
+        .min(8, "Use pelo menos 8 caracteres.")
+        .max(64, "Use até 64 caracteres.")
+        .required("Crie uma senha."),
       confirmPassword: Yup.string()
-        .required("*campo obrigatório")
-        .oneOf([Yup.ref("password")], "as senhas precisam ser iguais"),
-      cpf: Yup.string().required("*campo obrigatório"),
-      phone: Yup.string()
-        .transform((value) => value.replace(/\D/g, ""))
-        .required("*campo obrigatório")
-        .matches(/^\d{11}$/, "telefone deve conter 11 números"),
-      zip: Yup.string()
-        .transform((value) => value.replace(/\D/g, ""))
-        .required("*campo obrigatório")
-        .matches(/^\d{8}$/, "CEP deve conter 8 números"),
-      city: Yup.string().required("*campo obrigatório"),
-      street: Yup.string().required("*campo obrigatório"),
-    }),
-  );
+        .required("Repita a senha.")
+        .oneOf([Yup.ref("password")], "As senhas precisam ser iguais."),
+    });
   const [initialValues] = useState({
     name: "",
     email: "",
@@ -46,7 +43,7 @@ const Signup = () => {
     phone: "",
     zip: "",
     street: "",
-    number: 0,
+    number: "",
     district: "",
     city: "",
     state: "",
@@ -55,24 +52,37 @@ const Signup = () => {
 
   useEffect(() => {
     if (customer) {
-      router.push("/account");
+      router.replace(destination);
     }
     setIsClient(true);
-  }, [customer, router]);
+  }, [customer, router, destination]);
 
   const onSubmit = (customer: any) => {
-    saveCustomer(customer)
+    const { confirmPassword, ...data } = customer;
+    return saveCustomer({
+      ...data,
+      email: data.email.trim(),
+      name: data.name.trim(),
+      state: data.state.toUpperCase(),
+    })
       .then((res) => {
-        toast.success(`${customer.name} foi salvo com sucesso.`);
         const token = (res.headers["authorization"] || res.data?.token || "")
           .replace(/^Bearer\s+/i, "")
           .trim();
+        if (!token) {
+          router.replace("/login");
+          return;
+        }
+        toast.success("Conta criada com sucesso.");
         localStorage.setItem("access_token", token);
         setCustomerFromToken();
-        router.push("/checkout");
       })
       .catch((err) => {
-        toast.error(err.response.data.message);
+        toast.error(
+          err.response?.status === 409
+            ? "Este e-mail já tem uma conta. Tente entrar."
+            : "Não foi possível criar sua conta. Confira os dados e tente novamente.",
+        );
       });
   };
 
@@ -84,15 +94,20 @@ const Signup = () => {
             <p className="text-sm uppercase tracking-wide text-gray-500">
               Cadastro
             </p>
-            <h2 className="text-3xl md:text-4xl font-semibold">
+            <h1 className="text-3xl md:text-4xl font-semibold">
               Crie sua conta para comprar
-            </h2>
+            </h1>
             <p className="mt-2 text-base md:text-lg text-gray-600">
-              Esses dados ajudam a loja a confirmar contato, entrega e pagamento.
+              Esses dados ajudam a loja a confirmar contato, entrega e
+              pagamento.
             </p>
             <Link
-              href="/login"
-              className="mt-3 inline-flex font-semibold text-black-1000 underline"
+              href={
+                destination === "/checkout"
+                  ? "/login?redirect=/checkout"
+                  : "/login"
+              }
+              className="mt-3 min-h-11 items-center inline-flex font-semibold text-black-1000 underline"
             >
               Já tenho conta
             </Link>
@@ -101,7 +116,6 @@ const Signup = () => {
             onSubmit={onSubmit}
             initialValues={initialValues}
             validationSchema={validationSchema}
-            newCustomer={true}
           />
         </div>
       ) : (

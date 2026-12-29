@@ -573,30 +573,24 @@ public class ProductService {
                 .map((item)-> SaleResponse.fromEntity(item, new ProductDTOMapper(), new CustomerDTOMapper()));
     }
 
+    @Transactional
     public Sale updateSaleStatus(Long saleId, String status, Long storeId) {
         return updateSaleStatus(saleId, status, null, storeId);
     }
 
+    @Transactional
     public Sale updateSaleStatus(Long saleId, String status, String trackingCode, Long storeId) {
-        Set<String> allowedStatuses = Set.of(
-                "PENDENTE",
-                "APROVADO",
-                "PREPARANDO",
-                "ENVIADO",
-                "ENTREGUE",
-                "CANCELADO",
-                "RECUSADO"
-        );
         String normalizedStatus = StringUtils.upperCase(StringUtils.trimToEmpty(status));
+        Sale sale = saleDao.findByIdForUpdate(saleId)
+                .filter(order -> storeId != null && storeId.equals(order.getStore().getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido não encontrado nesta loja."));
 
-        if (!allowedStatuses.contains(normalizedStatus)) {
-            throw new RequestValidationException("Status de pedido invalido.");
+        boolean preparing = "PREPARANDO".equals(normalizedStatus) && "APROVADO".equals(sale.getStatus());
+        boolean dispatching = "ENVIADO".equals(normalizedStatus)
+                && ("PREPARANDO".equals(sale.getStatus()) || "ENVIADO".equals(sale.getStatus()));
+        if (!preparing && !dispatching) {
+            throw new RequestValidationException("Etapa inválida. Só o comprador pode confirmar o recebimento.");
         }
-
-        Sale sale = saleDao.findByIdAndStoreId(saleId, storeId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "pedido com id [%s] não encontrado nesta loja".formatted(saleId)
-                ));
 
         sale.setStatus(normalizedStatus);
         if (StringUtils.isNotBlank(trackingCode)) {

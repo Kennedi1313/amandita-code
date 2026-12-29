@@ -1,3 +1,4 @@
+import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
 import { consumeCheckoutCart } from "@/lib/checkout-cart";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
@@ -22,7 +23,11 @@ const Success = () => {
   const [saleStatus, setSaleStatus] = useState("PENDENTE");
   const [checkingTimedOut, setCheckingTimedOut] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const isMercadoPago = router.query.provider === "mercadopago";
+  const [method, setMethod] = useState<string>();
+  const [lookupFailed, setLookupFailed] = useState(false);
+  const supportedProvider =
+    router.query.provider === "mercadopago" ||
+    router.query.provider === "asaas";
   const saleId = Array.isArray(router.query.saleId)
     ? router.query.saleId[0]
     : router.query.saleId;
@@ -31,18 +36,25 @@ const Success = () => {
     : router.query.guestToken;
   const isGuestOrder = Boolean(guestToken);
   const orderConfirmed =
-    isMercadoPago &&
+    supportedProvider &&
     ["APROVADO", "PREPARANDO", "ENVIADO", "ENTREGUE"].includes(saleStatus);
   const paymentRejected =
     saleStatus === "RECUSADO" || saleStatus === "CANCELADO";
 
   useEffect(() => {
     if (!router.isReady) return;
-    if (saleId && orderConfirmed && consumeCheckoutCart(saleId, cartDetails)) clearCart();
+    if (saleId && orderConfirmed && consumeCheckoutCart(saleId, cartDetails))
+      clearCart();
   }, [cartDetails, clearCart, saleId, orderConfirmed, router.isReady]);
 
   useEffect(() => {
-    if (!router.isReady || !isMercadoPago || !saleId || !/^[1-9]\d*$/.test(saleId)) return;
+    if (
+      !router.isReady ||
+      !supportedProvider ||
+      !saleId ||
+      !/^[1-9]\d*$/.test(saleId)
+    )
+      return;
     let cancelled = false;
 
     const checkStatus = async () => {
@@ -54,7 +66,10 @@ const Success = () => {
           const status = String(
             response.data?.status || "PENDENTE",
           ).toUpperCase();
-          if (!cancelled) setSaleStatus(status);
+          if (!cancelled) {
+            setMethod(response.data?.shippingMethod);
+            setSaleStatus(status);
+          }
           if (
             [
               "APROVADO",
@@ -67,7 +82,10 @@ const Success = () => {
           )
             return;
         } catch {
-          if (!cancelled) setSaleStatus("PENDENTE");
+          if (!cancelled && attempt >= 2) {
+            setLookupFailed(true);
+            return;
+          }
         }
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
@@ -77,31 +95,64 @@ const Success = () => {
     return () => {
       cancelled = true;
     };
-  }, [router.isReady, isMercadoPago, saleId, guestToken]);
+  }, [router.isReady, supportedProvider, saleId, guestToken]);
 
-  if (router.isReady && (!isMercadoPago || !saleId || !/^[1-9]\d*$/.test(saleId))) {
+  if (
+    router.isReady &&
+    (!supportedProvider || !saleId || !/^[1-9]\d*$/.test(saleId))
+  ) {
     return (
       <main className="mx-auto mt-28 max-w-xl px-5 py-12 text-center">
-        <h1 className="text-2xl font-semibold">Não foi possível identificar o pedido</h1>
-        <p className="my-4">Confira o link de acompanhamento ou consulte suas compras.</p>
-        <Link href="/sales" className="underline">Ver minhas compras</Link>
+        <h1 className="text-2xl font-semibold">
+          Não foi possível identificar o pedido
+        </h1>
+        <p className="my-4">
+          Confira o link de acompanhamento ou consulte suas compras.
+        </p>
+        <Link href="/sales" className="underline">
+          Ver minhas compras
+        </Link>
       </main>
     );
   }
 
-  const orderMessage = isGuestOrder
-    ? "O pedido está vinculado ao e-mail informado. Guarde este link para acompanhar o andamento sem criar uma conta."
-    : {
-        APROVADO:
-          "Recebemos seu pedido com sucesso. Você já pode acompanhar tudo em Minhas compras.",
-        PREPARANDO:
-          "Seu pagamento foi confirmado e a loja já está preparando o pedido.",
-        ENVIADO:
-          "Seu pedido já foi enviado. Acompanhe o rastreio em Minhas compras.",
-        ENTREGUE:
-          "Seu pedido foi entregue. Consulte os detalhes em Minhas compras.",
-      }[saleStatus] ||
-      "Estamos confirmando seu pagamento. Você pode acompanhar o pedido em Minhas compras.";
+  if (lookupFailed) {
+    return (
+      <main className="mx-auto mt-32 max-w-md px-5 text-center">
+        <h1 className="text-2xl font-semibold">
+          Não conseguimos consultar seu pedido
+        </h1>
+        <p className="my-4">
+          Não pague novamente.{" "}
+          {isGuestOrder
+            ? "Verifique se abriu o link privado completo."
+            : "Entre com a conta usada na compra e consulte seu histórico."}
+        </p>
+        <button
+          className="min-h-12 px-4 underline"
+          onClick={() => router.reload()}
+        >
+          Consultar de novo
+        </button>
+        {!isGuestOrder && (
+          <Link href="/sales" className="underline">
+            Minhas compras
+          </Link>
+        )}
+      </main>
+    );
+  }
+
+  const orderMessage =
+    {
+      APROVADO: "Pagamento aprovado. A loja vai separar seus itens.",
+      PREPARANDO: "A loja está preparando seu pedido.",
+      ENVIADO:
+        method === "pickup"
+          ? "Confira com a loja o horário de retirada."
+          : "Aguarde a chegada do pedido.",
+      ENTREGUE: "Recebimento confirmado. Obrigado pela compra!",
+    }[saleStatus] || "Aguarde a resposta do banco. Não faça um novo pagamento.";
 
   const copyTrackingLink = async () => {
     try {
@@ -149,7 +200,7 @@ const Success = () => {
               ? saleStatus === "PREPARANDO"
                 ? "Pedido em preparo"
                 : saleStatus === "ENVIADO"
-                  ? "Pedido enviado"
+                  ? dispatchLabel(method)
                   : saleStatus === "ENTREGUE"
                     ? "Pedido entregue"
                     : "Pedido confirmado"
@@ -165,14 +216,34 @@ const Success = () => {
               : orderMessage}
         </p>
 
+        <p className="mt-2 font-semibold">Pedido #{saleId}</p>
+        {saleStatus === "ENVIADO" && saleId && (
+          <OrderReceipt
+            saleId={saleId}
+            guestToken={guestToken}
+            method={method}
+            onReceived={() => setSaleStatus("ENTREGUE")}
+          />
+        )}
+        {!paymentRejected && saleStatus !== "ENTREGUE" && (
+          <button
+            type="button"
+            className="min-h-12 px-4 underline"
+            onClick={() => router.reload()}
+          >
+            Atualizar situação do pedido
+          </button>
+        )}
         <div className="mx-auto mt-6 grid max-w-2xl grid-cols-1 gap-3 text-left md:grid-cols-2">
           <div className="rounded-md border border-gray-100 bg-gray-50 p-4">
             <FiPackage className="text-xl text-black-1000" />
             <p className="mt-2 font-semibold text-gray-950">Próximo passo</p>
             <p className="mt-1 text-sm text-gray-600">
-              {isGuestOrder
-                ? "A loja recebe a confirmação do pagamento e prepara seu pedido. Você não precisa criar uma conta."
-                : "A loja acompanha o pagamento e prepara seu pedido. Consulte as atualizações no histórico."}
+              {paymentRejected
+                ? "Confira o motivo da recusa antes de tentar novamente."
+                : saleStatus === "ENTREGUE"
+                  ? "Tudo certo! Guarde o número do pedido para falar com a loja."
+                  : "Quando receber os itens, confirme o recebimento nesta página."}
             </p>
           </div>
           <div className="rounded-md border border-gray-100 bg-gray-50 p-4">
@@ -180,7 +251,7 @@ const Success = () => {
             <p className="mt-2 font-semibold text-gray-950">Acompanhe</p>
             <p className="mt-1 text-sm text-gray-600">
               {isGuestOrder
-                ? "Guarde o link seguro desta página. Ele abre este pedido sem exigir cadastro."
+                ? "Salve este link privado. Quem tiver o link poderá confirmar o recebimento."
                 : "Status, produtos e detalhes ficam salvos em Minhas compras."}
             </p>
           </div>

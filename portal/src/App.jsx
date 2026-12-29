@@ -397,6 +397,11 @@ function App() {
     isLoginRoute ? (
       <LoginScreen
         onCredential={createAccountWithGoogle}
+        onChangeAccount={() => {
+          setAccount((current) => ({ ...current, googleCredential: "" }));
+          setStatus({ type: "idle", message: "" });
+          setStep("account");
+        }}
         step={step}
         store={store}
         updateStore={updateStore}
@@ -675,7 +680,7 @@ function App() {
   );
 }
 
-function LoginScreen({ onCredential, step, store, updateStore, onSubmit, status, previewDomain, createdStore, onOpenAdmin, cookiesVisible, onConsent }) {
+function LoginScreen({ onCredential, onChangeAccount, step, store, updateStore, onSubmit, status, previewDomain, createdStore, onOpenAdmin, cookiesVisible, onConsent }) {
   return (
     <main className="login-page">
       <a className="login-brand" href="/" aria-label="Voltar para a KIZI">
@@ -715,15 +720,27 @@ function LoginScreen({ onCredential, step, store, updateStore, onSubmit, status,
                 <h1 id="login-title">Vamos dar nome à sua loja</h1>
                 <p>Confira o link antes de criar a loja. Vamos verificar se ele está livre ao concluir.</p>
               </div>
+              <button
+                type="button"
+                className="switch-account"
+                disabled={status.type === "loading"}
+                onClick={onChangeAccount}
+              >
+                Trocar conta do Google
+              </button>
               <label htmlFor="signup-store-name">Nome da loja
                 <input id="signup-store-name" name="storeName" value={store.storeName} onChange={updateStore} placeholder="Maria Modas" autoComplete="organization" required />
               </label>
               <label htmlFor="signup-store-domain">Endereço da loja
                 <div className="domain-input">
-                  <input id="signup-store-domain" name="subdomain" value={store.subdomain} onChange={updateStore} placeholder="maria-modas" autoCapitalize="none" spellCheck={false} autoComplete="off" required />
+                  <input id="signup-store-domain" name="subdomain" aria-describedby="address-tip" value={store.subdomain} onChange={updateStore} placeholder="maria-modas" autoCapitalize="none" spellCheck={false} autoComplete="off" required />
                   <span>.{BASE_DOMAIN}</span>
                 </div>
               </label>
+              <p className="login-note" id="address-tip">
+                Digite só a parte antes do ponto, como maria-modas.
+                Use de 3 a 63 letras, números ou hífens.
+              </p>
               <label htmlFor="signup-store-whatsapp">WhatsApp para contato <span className="optional-label">opcional</span>
                 <input id="signup-store-whatsapp" name="whatsapp" value={store.whatsapp} onChange={updateStore} placeholder="(85) 99999-9999" type="tel" inputMode="tel" autoComplete="tel" />
               </label>
@@ -740,7 +757,7 @@ function LoginScreen({ onCredential, step, store, updateStore, onSubmit, status,
             <div className="login-card-heading">
               <span className="login-step">LOJA CRIADA</span>
               <h2 id="login-title">Sua loja está no ar!</h2>
-              <p>{createdStore?.storeName} já tem um endereço. Entre no painel para adicionar produtos.</p>
+              <p>{createdStore?.storeName} já tem um endereço. Entre no painel, confira o WhatsApp e cadastre seu primeiro produto.</p>
               <div className="domain-preview"><span>Endereço público</span><strong>{createdStore?.domain}</strong></div>
               <button className="button button-primary submit-button" type="button" onClick={onOpenAdmin}>Ir para o painel da loja</button>
               {status.type === "error" && (

@@ -79,7 +79,7 @@ const LoginForm = () => {
           .then(() => navigate("/dashboard"))
           .catch((err) => {
             errorNotification(
-              err.code,
+              "Não foi possível entrar",
               err.response?.data?.message || "Não foi possível entrar com Google.",
             );
           });
@@ -112,7 +112,7 @@ const LoginForm = () => {
         validateOnMount={true}
         validationSchema={Yup.object({
           username: Yup.string()
-            .email("Informe um email valido")
+            .email("Informe um e-mail válido")
             .required("Email é obrigatório"),
           password: Yup.string().required("Senha é obrigatória"),
         })}
@@ -125,7 +125,7 @@ const LoginForm = () => {
             })
             .catch((err) => {
               errorNotification(
-                err.code,
+                "Não foi possível entrar",
                 err.response?.data?.message || "Não foi possível entrar.",
               );
             })
@@ -181,7 +181,7 @@ const Login = () => {
     }
 
     if (customer) {
-      navigate("/dashboard/customers");
+      navigate("/dashboard", { replace: true });
     }
   }, [customer, navigate]);
 
@@ -277,8 +277,11 @@ const Login = () => {
             </Text>
             <LoginForm />
           </Box>
-          <Text color="gray.500" fontSize="xs" textAlign="center">
-            Acesso seguro para lojistas KIZI
+          <Text color="gray.700" fontSize="sm" textAlign="center">
+            Ainda não tem uma loja?{" "}
+            <Text as="a" href="/signup" color="brand.700" fontWeight="bold" textDecoration="underline">
+              Criar loja grátis
+            </Text>
           </Text>
         </Stack>
       </Flex>

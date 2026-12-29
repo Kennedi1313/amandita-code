@@ -1,10 +1,13 @@
 import { useAuth } from "@/components/Context/authContext";
 import ProtectedRoute from "../protectedRoute";
 import { useCallback, useEffect, useState } from "react";
-import * as Yup from "yup";
-import { Form, Formik, useFormikContext } from "formik";
 import {
-  findAddressByCep,
+  profileValidationSchema,
+  addressValidationSchema,
+} from "@/lib/customerValidation";
+import { AccountAddressFields } from "@/components/accountAddressFields";
+import { Form, Formik } from "formik";
+import {
   getCustomerByEmail,
   getCustomerPhoto,
   updateCustomer,
@@ -25,139 +28,31 @@ import {
 } from "react-icons/fi";
 import Loading from "@/components/loading";
 import Spinner from "@/components/spinner";
-import { cepMask, cpfMask, phoneMask } from "@/lib/utils";
+import { cpfMask, phoneMask } from "@/lib/utils";
 import { useRouter } from "next/router";
 import Image from "next/image";
 import Link from "next/link";
-import { TextInput } from "@/components/textInput";
-import type { ChangeEvent, FocusEvent } from "react";
+import { TextInput, FocusInvalidField } from "@/components/textInput";
+import type { ChangeEvent } from "react";
 
 type AccountSection = "profile" | "address";
-
-const profileValidationSchema = Yup.object({
-  name: Yup.string().trim().required("Informe seu nome."),
-  cpf: Yup.string()
-    .transform((value) => value.replace(/\D/g, ""))
-    .required("Informe seu CPF.")
-    .matches(/^\d{11}$/, "Digite os 11 números do CPF."),
-  phone: Yup.string()
-    .transform((value) => value.replace(/\D/g, ""))
-    .required("Informe seu telefone com DDD.")
-    .matches(/^\d{10,11}$/, "Digite um telefone válido com DDD."),
-});
-
-const addressValidationSchema = Yup.object({
-  zip: Yup.string()
-    .transform((value) => value.replace(/\D/g, ""))
-    .required("Informe o CEP.")
-    .matches(/^\d{8}$/, "Digite os 8 números do CEP."),
-  street: Yup.string().trim().required("Informe a rua ou avenida."),
-  number: Yup.number()
-    .typeError("Informe um número válido.")
-    .min(1, "Informe o número do endereço.")
-    .required("Informe o número do endereço."),
-  district: Yup.string().trim().required("Informe o bairro."),
-  city: Yup.string().trim().required("Informe a cidade."),
-  state: Yup.string()
-    .trim()
-    .length(2, "Use a sigla do estado.")
-    .required("Informe o estado."),
-  reference: Yup.string(),
-});
-
-const AccountAddressFields = () => {
-  const { values, setFieldValue, handleBlur } =
-    useFormikContext<CustomerForm>();
-  const [isLookingUpCep, setIsLookingUpCep] = useState(false);
-
-  const lookupAddress = async (event: FocusEvent<HTMLInputElement>) => {
-    handleBlur(event);
-    const zip = values.zip.replace(/\D/g, "");
-    if (zip.length !== 8) return;
-
-    setIsLookingUpCep(true);
-    try {
-      const response = await findAddressByCep(zip);
-      if (response.data.erro) {
-        toast.error("Não encontramos esse CEP. Confira os números.");
-        return;
-      }
-      setFieldValue("street", response.data.logradouro || values.street);
-      setFieldValue("district", response.data.bairro || values.district);
-      setFieldValue("city", response.data.localidade || values.city);
-      setFieldValue("state", response.data.uf || values.state);
-    } catch {
-      toast.error(
-        "Não foi possível consultar o CEP. Você pode preencher o endereço manualmente.",
-      );
-    } finally {
-      setIsLookingUpCep(false);
-    }
-  };
-
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div className="sm:col-span-2">
-        <div className="relative">
-          <TextInput
-            label="CEP"
-            name="zip"
-            type="text"
-            inputMode="numeric"
-            autoComplete="postal-code"
-            maxLength={9}
-            placeholder="00000-000"
-            onChange={(event: ChangeEvent<HTMLInputElement>) =>
-              setFieldValue("zip", cepMask(event.target.value))
-            }
-            onBlur={lookupAddress}
-          />
-          {isLookingUpCep && (
-            <span className="absolute bottom-3 right-3">
-              <Spinner label="Consultando CEP" />
-            </span>
-          )}
-        </div>
-        <p className="mt-1 text-xs text-gray-500">
-          Ao sair do campo, buscamos rua, bairro e cidade para ajudar no
-          preenchimento.
-        </p>
-      </div>
-      <TextInput
-        label="Rua ou avenida"
-        name="street"
-        autoComplete="address-line1"
-      />
-      <TextInput
-        label="Número"
-        name="number"
-        type="number"
-        min="1"
-        inputMode="numeric"
-      />
-      <TextInput label="Bairro" name="district" autoComplete="address-level3" />
-      <TextInput label="Cidade" name="city" autoComplete="address-level2" />
-      <TextInput
-        label="Estado (UF)"
-        name="state"
-        maxLength={2}
-        autoComplete="address-level1"
-      />
-      <div className="sm:col-span-2">
-        <TextInput
-          label="Complemento ou ponto de referência (opcional)"
-          name="reference"
-          autoComplete="address-line2"
-        />
-      </div>
-    </div>
-  );
-};
 
 const Account = () => {
   const { customer, logOut } = useAuth();
   const router = useRouter();
   const [activeEditor, setActiveEditor] = useState<AccountSection | null>(null);
+  useEffect(() => {
+    if (!activeEditor) return;
+    const previous = document.activeElement;
+    const dialog = document.getElementById("account-editor");
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialog?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, [activeEditor]);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileLoadError, setProfileLoadError] = useState("");
   const [photoOwner, setPhotoOwner] = useState<number>();
@@ -169,7 +64,8 @@ const Account = () => {
     let objectUrl: string | undefined;
     getCustomerPhoto(photoOwner, controller.signal)
       .then(({ data }) => {
-        if (controller.signal.aborted || !data.type.startsWith("image/")) return;
+        if (controller.signal.aborted || !data.type.startsWith("image/"))
+          return;
         objectUrl = URL.createObjectURL(data);
         setAvatar(objectUrl);
       })
@@ -199,6 +95,7 @@ const Account = () => {
   const redirectAfterOnboarding =
     typeof router.query.redirect === "string" &&
     router.query.redirect.startsWith("/") &&
+    !router.query.redirect.includes("\\") &&
     !router.query.redirect.startsWith("//")
       ? router.query.redirect
       : "/account";
@@ -304,7 +201,6 @@ const Account = () => {
         error.response?.data?.message ||
           "Não foi possível salvar as alterações.",
       );
-      throw error;
     }
   };
 
@@ -458,7 +354,7 @@ const Account = () => {
           <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700">
                   <FiUser aria-hidden="true" className="text-lg" />
                 </span>
                 <div className="min-w-0">
@@ -480,7 +376,7 @@ const Account = () => {
                   type="button"
                   aria-label="Editar perfil"
                   onClick={() => setActiveEditor("profile")}
-                  className="inline-flex min-h-10 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
                 >
                   Editar
                 </button>
@@ -558,7 +454,7 @@ const Account = () => {
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700">
                 <FiMapPin aria-hidden="true" className="text-lg" />
               </span>
               <div className="min-w-0">
@@ -580,7 +476,7 @@ const Account = () => {
                 type="button"
                 aria-label="Editar endereço de entrega"
                 onClick={() => setActiveEditor("address")}
-                className="inline-flex min-h-10 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
               >
                 Editar
               </button>
@@ -614,7 +510,7 @@ const Account = () => {
                 <button
                   type="button"
                   onClick={() => setActiveEditor("address")}
-                  className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-gray-800 underline decoration-gray-300 underline-offset-4"
+                  className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-gray-800 underline decoration-gray-300 underline-offset-4"
                 >
                   Cadastrar endereço
                 </button>
@@ -632,6 +528,27 @@ const Account = () => {
           >
             <section
               role="dialog"
+              id="account-editor"
+              tabIndex={-1}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setActiveEditor(null);
+                if (event.key !== "Tab") return;
+                const controls =
+                  event.currentTarget.querySelectorAll<HTMLElement>(
+                    "button:enabled,input:enabled",
+                  );
+                const first = controls[0];
+                const last = controls[controls.length - 1];
+                if (
+                  event.shiftKey
+                    ? event.target === first ||
+                      event.target === event.currentTarget
+                    : event.target === last
+                ) {
+                  event.preventDefault();
+                  (event.shiftKey ? last : first)?.focus();
+                }
+              }}
               aria-modal="true"
               aria-labelledby="account-editor-title"
               className="md:max-h-fit h-full w-full overflow-y-auto bg-white shadow-2xl md:max-w-2xl md:rounded-2xl"
@@ -657,7 +574,7 @@ const Account = () => {
                 </div>
                 <button
                   type="button"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-gray-950"
+                  className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-gray-950"
                   aria-label="Fechar edição"
                   onClick={() => setActiveEditor(null)}
                 >
@@ -676,7 +593,8 @@ const Account = () => {
                 onSubmit={onSubmit}
               >
                 {({ isSubmitting, setFieldValue }) => (
-                  <Form className="flex flex-col h-full">
+                  <Form noValidate className="flex flex-col h-full">
+                    <FocusInvalidField />
                     <div className="flex flex-col gap-4 px-5 py-5 sm:px-7 sm:py-6 h-full">
                       {activeEditor === "profile" ? (
                         <>

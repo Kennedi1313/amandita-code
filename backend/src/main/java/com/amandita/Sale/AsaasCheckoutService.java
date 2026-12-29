@@ -422,7 +422,7 @@ public class AsaasCheckoutService {
         payload.put("callback", Map.of(
                 "cancelUrl", baseUrl + "/checkout",
                 "expiredUrl", baseUrl + "/checkout",
-                "successUrl", baseUrl + "/success"
+                "successUrl", baseUrl + "/success?provider=asaas&saleId=" + sale.getId()
         ));
         payload.put("items", buildItems(sale));
         payload.put("installment", Map.of("maxInstallmentCount", 6));

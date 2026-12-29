@@ -1,6 +1,10 @@
+import PriceSliders from "@/components/priceSliders";
+import { priceError, priceToCents } from "@/lib/priceFilter";
+import { formatCurrency } from "@/lib/utils";
 import {
   type FormEvent,
   useCallback,
+  useRef,
   useEffect,
   useMemo,
   useState,
@@ -31,26 +35,13 @@ const DEFAULT_FILTERS: ProductFilters = {
   sort: "newest",
 };
 
-const hasFilters = (filters: ProductFilters) => Boolean(
-  filters.promo
-  || filters.minPrice
-  || filters.maxPrice
-  || filters.sort !== DEFAULT_FILTERS.sort,
-);
-
-const priceToCents = (value: string) => {
-  if (!value.trim()) return null;
-
-  const cleanedValue = value.trim().replace(/[^\d,.-]/g, "");
-  const normalizedValue = cleanedValue.includes(",")
-    ? cleanedValue.replace(/\./g, "").replace(",", ".")
-    : cleanedValue;
-  const amount = Number(normalizedValue);
-
-  return Number.isFinite(amount) && amount >= 0
-    ? Math.round(amount * 100)
-    : null;
-};
+const hasFilters = (filters: ProductFilters) =>
+  Boolean(
+    filters.promo ||
+    filters.minPrice ||
+    filters.maxPrice ||
+    filters.sort !== DEFAULT_FILTERS.sort,
+  );
 
 type CategoryFiltersProps = {
   filters: ProductFilters;
@@ -67,6 +58,7 @@ const CategoryFilters = ({
   onApply,
   onClear,
 }: CategoryFiltersProps) => {
+  const error = priceError(filters.minPrice, filters.maxPrice);
   const updateFilters = (changes: Partial<ProductFilters>) => {
     onFiltersChange({ ...filters, ...changes });
   };
@@ -76,29 +68,8 @@ const CategoryFilters = ({
       className="mb-6 rounded-xl border border-gray-200 bg-white p-4"
       onSubmit={onApply}
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-sm font-medium text-gray-700">
-          Preço mínimo
-          <input
-            inputMode="decimal"
-            placeholder="R$ 0,00"
-            value={filters.minPrice}
-            onChange={(event) => updateFilters({ minPrice: event.target.value })}
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 px-3 text-sm"
-          />
-        </label>
-
-        <label className="text-sm font-medium text-gray-700">
-          Preço máximo
-          <input
-            inputMode="decimal"
-            placeholder="Sem limite"
-            value={filters.maxPrice}
-            onChange={(event) => updateFilters({ maxPrice: event.target.value })}
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 px-3 text-sm"
-          />
-        </label>
-
+      <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-4 lg:items-center">
+        <PriceSliders values={filters} onChange={updateFilters} error={error} />
         <label className="text-sm font-medium text-gray-700">
           Ordenar por
           <select
@@ -113,7 +84,7 @@ const CategoryFilters = ({
           </select>
         </label>
 
-        <label className="flex min-h-11 items-center gap-2 self-end rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-700">
+        <label className="flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-700">
           <input
             type="checkbox"
             checked={filters.promo}
@@ -135,8 +106,9 @@ const CategoryFilters = ({
           </button>
         )}
         <button
-          className="min-h-11 rounded-lg bg-gray-950 px-5 text-sm font-semibold text-white hover:bg-gray-800"
+          className="min-h-11 rounded-lg bg-gray-950 px-5 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50"
           type="submit"
+          disabled={Boolean(error)}
         >
           Filtrar
         </button>
@@ -155,9 +127,10 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   const [appliedFilters, setAppliedFilters] = useState(filters);
   const storeInfo = useStoreInfo();
   const isPromotionsPage = category === "promo";
-  const categoryInfo = storeInfo?.categories.find((item) =>
-    item.path.split("/").filter(Boolean).pop()?.toLowerCase() ===
-    category.toLowerCase(),
+  const categoryInfo = storeInfo?.categories.find(
+    (item) =>
+      item.path.split("/").filter(Boolean).pop()?.toLowerCase() ===
+      category.toLowerCase(),
   );
   const readableCategory = category
     .split(/[-_\s]+/)
@@ -179,10 +152,15 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   }, [categoryInfo, storeInfo?.categories]);
 
   useEffect(() => {
+    setFilters(DEFAULT_FILTERS);
+    setAppliedFilters(DEFAULT_FILTERS);
     setCurrentPage(0);
   }, [category, setCurrentPage]);
 
+  const latestRequest = useRef<symbol | null>(null);
   const fetchProducts = useCallback(async () => {
+    const request = Symbol();
+    latestRequest.current = request;
     setLoading(true);
     setLoadError(false);
     try {
@@ -197,24 +175,47 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
           sort: appliedFilters.sort,
         },
       );
-      setProductList(data.content);
+      if (request !== latestRequest.current) return;
+      setProductList(
+        isPromotionsPage
+          ? data.content.slice(
+              currentPage * PROMO_PAGE_SIZE,
+              (currentPage + 1) * PROMO_PAGE_SIZE,
+            )
+          : data.content,
+      );
       setProductListSize(data.totalElements);
     } catch {
-      setLoadError(true);
+      if (request === latestRequest.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
-  }, [category, currentPage, appliedFilters]);
+  }, [category, currentPage, appliedFilters, isPromotionsPage]);
 
   useEffect(() => {
     fetchProducts();
+    return () => {
+      latestRequest.current = null;
+    };
   }, [fetchProducts]);
 
   const hasAppliedFilters = hasFilters(appliedFilters);
   const hasActiveFilters = hasFilters(filters) || hasAppliedFilters;
 
+  const low = priceToCents(appliedFilters.minPrice);
+  const high = priceToCents(appliedFilters.maxPrice);
+  const activeLabels = [
+    low !== null && `A partir de ${formatCurrency(low)}`,
+    high !== null && `Até ${formatCurrency(high)}`,
+    appliedFilters.promo && "Em promoção",
+    appliedFilters.sort === "price_asc" && "Menor preço",
+    appliedFilters.sort === "price_desc" && "Maior preço",
+    appliedFilters.sort === "name" && "Nome",
+  ].filter(Boolean);
+
   const applyFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (priceError(filters.minPrice, filters.maxPrice)) return;
     setCurrentPage(0);
     setAppliedFilters(filters);
   };
@@ -245,7 +246,9 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
         {categoryTrail.length > 0 ? (
           categoryTrail.map((item, index) => (
             <span key={item.id}>
-              <span aria-hidden="true" className="mx-2">/</span>
+              <span aria-hidden="true" className="mx-2">
+                /
+              </span>
               {index < categoryTrail.length - 1 ? (
                 <Link href={item.path} className="hover:text-gray-900">
                   {item.name}
@@ -257,7 +260,9 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
           ))
         ) : (
           <>
-            <span aria-hidden="true" className="mx-2">/</span>
+            <span aria-hidden="true" className="mx-2">
+              /
+            </span>
             <span aria-current="page">{pageTitle}</span>
           </>
         )}
@@ -287,9 +292,16 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
           onClear={clearFilters}
         />
       )}
+      {!isPromotionsPage && activeLabels.length > 0 && (
+        <p className="mb-4 text-sm text-gray-700" role="status">
+          <strong>Filtros aplicados</strong> · {activeLabels.join(" · ")}
+        </p>
+      )}
       {loadError ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
-          <p className="font-semibold">Não foi possível carregar os produtos.</p>
+          <p className="font-semibold">
+            Não foi possível carregar os produtos.
+          </p>
           <button
             type="button"
             onClick={fetchProducts}
@@ -362,7 +374,9 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
   return (
     <div className="relative">
       {loading ? (
-        <Loading label={`Carregando ${pageTitle.toLocaleLowerCase("pt-BR")}...`} />
+        <Loading
+          label={`Carregando ${pageTitle.toLocaleLowerCase("pt-BR")}...`}
+        />
       ) : (
         renderCategoryPage()
       )}

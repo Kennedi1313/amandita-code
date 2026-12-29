@@ -29,18 +29,27 @@ public interface ProductRepository extends JpaRepository<Product, Integer> {
     Page<Product> findByStoreIdAndCategoryAndActiveTrueAndPublishedTrue(Long storeId, String category, Pageable pageable);
     Page<Product> findByStoreIdAndCategoryInAndActiveTrue(Long storeId, List<String> categories, Pageable pageable);
     Page<Product> findByStoreIdAndCategoryInAndActiveTrueAndPublishedTrue(Long storeId, List<String> categories, Pageable pageable);
+    // Positive integer cents: adding 50 before integer division rounds half up per unit.
+    // Widen before multiplying so high prices cannot overflow a PostgreSQL integer.
     @Query("""
             select distinct p from Product p
             where p.store.id = :storeId and p.category in :categories and p.active = true
               and (:publishedOnly = false or p.published = true)
-              and (:promoOnly = false or coalesce(p.promo, 0) > 0 or exists
-                   (select v.id from ProductVariation v where v.product = p and coalesce(v.promo, 0) > 0))
-              and (:inStockOnly = false or coalesce(p.quantity, 0) > 0 or exists
-                   (select v.id from ProductVariation v where v.product = p and coalesce(v.quantity, 0) > 0))
-              and (:minPrice is null or p.price >= :minPrice or exists
-                   (select v.id from ProductVariation v where v.product = p and v.price >= :minPrice))
-              and (:maxPrice is null or p.price <= :maxPrice or exists
-                   (select v.id from ProductVariation v where v.product = p and v.price <= :maxPrice))
+              and (
+                (p.variations is empty
+                 and (:promoOnly = false or coalesce(p.promo, 0) > 0)
+                 and (:inStockOnly = false or coalesce(p.quantity, 0) > 0)
+                 and (cast(p.price as long) * (100 - coalesce(p.promo, 0)) + 50) / 100
+                     between coalesce(:minPrice, 0) and coalesce(:maxPrice, 2147483647))
+                or exists (
+                  select v.id from ProductVariation v
+                  where v.product = p
+                    and (:promoOnly = false or coalesce(v.promo, 0) > 0)
+                    and (:inStockOnly = false or coalesce(v.quantity, 0) > 0)
+                    and (cast(v.price as long) * (100 - coalesce(v.promo, 0)) + 50) / 100
+                        between coalesce(:minPrice, 0) and coalesce(:maxPrice, 2147483647)
+                )
+              )
             """)
     Page<Product> filterCategoryProducts(@Param("storeId") Long storeId,
                                          @Param("categories") List<String> categories,

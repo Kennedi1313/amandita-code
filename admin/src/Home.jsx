@@ -1,3 +1,9 @@
+import {
+  fulfillment,
+  getOrderAction,
+  normalizeStatus,
+  transitionCopy,
+} from "./services/orderActions.js";
 import ProductImage from "./components/product/ProductImage";
 import { useEffect, useState } from "react";
 import {
@@ -178,7 +184,6 @@ const formatDate = (dateString) => {
     : "Data inválida";
 };
 
-const normalizeStatus = (status) => String(status || "PENDENTE").toUpperCase();
 
 const getStatusConfig = (status) =>
   statusConfig[normalizeStatus(status)] || {
@@ -187,84 +192,7 @@ const getStatusConfig = (status) =>
     icon: FiClock,
   };
 
-const getOrderAction = (status) => {
-  const normalizedStatus = normalizeStatus(status);
-
-  if (normalizedStatus === "PENDENTE") {
-    return {
-      title: "Aguardando pagamento",
-      description: "O pedido entra em preparo depois da confirmação do pagamento.",
-      nextStatus: null,
-      buttonLabel: null,
-      colorScheme: "yellow",
-    };
-  }
-
-  if (normalizedStatus === "APROVADO") {
-    return {
-      title: "Separar pedido",
-      description: "Confira os itens e deixe tudo pronto.",
-      nextStatus: "PREPARANDO",
-      buttonLabel: "Marcar em separação",
-      colorScheme: "blue",
-    };
-  }
-
-  if (normalizedStatus === "PREPARANDO") {
-    return {
-      title: "Enviar ou disponibilizar",
-      description: "Marque como enviado quando o pedido sair da loja.",
-      nextStatus: "ENVIADO",
-      buttonLabel: "Marcar como enviado",
-      colorScheme: "orange",
-    };
-  }
-
-  if (normalizedStatus === "ENVIADO") {
-    return {
-      title: "Confirmar entrega",
-      description: "Finalize quando o cliente receber ou retirar o pedido.",
-      nextStatus: "ENTREGUE",
-      buttonLabel: "Marcar como entregue",
-      colorScheme: "purple",
-    };
-  }
-
-  if (normalizedStatus === "ENTREGUE") {
-    return {
-      title: "Pedido concluído",
-      description: "Nada pendente.",
-      nextStatus: null,
-      buttonLabel: null,
-      colorScheme: "purple",
-    };
-  }
-
-  return {
-    title: "Pedido sem continuidade",
-    description: "Esse pedido foi cancelado ou recusado.",
-    nextStatus: null,
-    buttonLabel: null,
-    colorScheme: "red",
-  };
-};
-
-const statusTransitionCopy = {
-  PREPARANDO: {
-    title: "Iniciar preparação do pedido?",
-    description: "O pagamento está confirmado. Ao continuar, o pedido será marcado como em separação.",
-  },
-  ENVIADO: {
-    title: "Marcar pedido como enviado?",
-    description: "Use esta opção somente depois que o pedido sair da loja ou a etiqueta tiver sido entregue à transportadora.",
-  },
-  ENTREGUE: {
-    title: "Confirmar entrega do pedido?",
-    description: "Confirme apenas depois que o cliente receber o pedido ou concluir a retirada.",
-  },
-};
-
-const StatusBadge = ({ status }) => {
+const StatusBadge = ({ status, sale }) => {
   const config = getStatusConfig(status);
   return (
     <Badge
@@ -277,7 +205,9 @@ const StatusBadge = ({ status }) => {
     >
       <HStack spacing={1.5}>
         <Icon as={config.icon} />
-        <Text>{config.label}</Text>
+        <Text>
+          {normalizeStatus(status) === "ENVIADO" ? fulfillment(sale).label : config.label}
+        </Text>
       </HStack>
     </Badge>
   );
@@ -452,12 +382,14 @@ const SalesDashboard = ({ view = "overview" }) => {
       setSelectedSale(response.data);
       fetchSales();
       setError(null);
+      successNotification("Pedido atualizado", `Pedido #${saleId} atualizado com sucesso.`);
+      return true;
     } catch (err) {
-      const message =
-        err.response?.data?.message ||
-        err.response?.data ||
-        "Não foi possível atualizar o pedido. Tente novamente.";
-      setError(message);
+      errorNotification(
+        "Não foi possível atualizar o pedido",
+        err.response?.data?.message || "Confira o status do pedido e tente novamente.",
+      );
+      return false;
     } finally {
       setUpdatingStatus(false);
     }
@@ -526,14 +458,16 @@ const SalesDashboard = ({ view = "overview" }) => {
   const selectedAddress = selectedSale?.shippingAddress;
   const selectedAmounts = getSaleAmounts(selectedSale);
   const selectedStatus = normalizeStatus(selectedSale?.status);
-  const selectedAction = getOrderAction(selectedStatus);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const selectedAction = getOrderAction(selectedSale);
+  const statusTransitionCopy = transitionCopy(selectedSale);
+  const supportsTracking = fulfillment(selectedSale).tracking;
   const [isStatusDrawerOpen, setIsStatusDrawerOpen] = useState(false);
   const [pendingStatus, setPendingStatus] = useState(null);
   const [externalTrackingCode, setExternalTrackingCode] = useState("");
   const [isGenerateLabelDrawerOpen, setIsGenerateLabelDrawerOpen] = useState(false);
 
   const handleRequestStatusChange = (saleId, newStatus) => {
+    if (saleId !== selectedSale?.id || selectedAction.nextStatus !== newStatus) return;
     setPendingStatus(newStatus);
     setExternalTrackingCode(selectedSale?.externalTrackingCode || selectedSale?.melhorEnvioTrackingCode || "");
     setIsStatusDrawerOpen(true);
@@ -768,7 +702,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                                   <Text fontSize="sm" fontWeight="bold">
                                     #{sale.id}
                                   </Text>
-                                  <StatusBadge status={sale.status} />
+                                  <StatusBadge sale={sale} status={sale.status} />
                                 </HStack>
                                 <Text
                                   fontSize="xs"
@@ -861,17 +795,19 @@ const SalesDashboard = ({ view = "overview" }) => {
                     />
                   </Box>
                   <Select
+                    aria-label="Filtrar pedidos por status"
                     value={statusFilter}
                     onChange={(event) => {
                       setStatusFilter(event.target.value);
                       setSalesPage(0);
                     }}
-                    maxW={{ base: "full", lg: "220px" }}
+                    maxW={{ base: "full", lg: "285px" }}
                   >
                     <option value="TODOS">Todos os status</option>
                     <option value="PENDENTE">Pendente</option>
-                    <option value="APROVADO">Aprovado</option>
-                    <option value="PREPARANDO">Preparando</option>
+                    <option value="APROVADO">Pago</option>
+                    <option value="PREPARANDO">Em separação</option>
+                    <option value="ENVIADO">Aguardando confirmação</option>
                     <option value="ENTREGUE">Entregue</option>
                     <option value="CANCELADO">Cancelado</option>
                     <option value="CANCELADOS">Cancelados e recusados</option>
@@ -911,7 +847,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                             gap={2}
                             alignItems="start"
                           >
-                            <Box minW={0}>
+                            <Box minW={0} gridColumn="1 / -1">
                               <Text fontWeight="bold" noOfLines={1}>
                                 Pedido #{sale.id}
                               </Text>
@@ -919,16 +855,6 @@ const SalesDashboard = ({ view = "overview" }) => {
                                 {formatDate(sale.saleDate)}
                               </Text>
                             </Box>
-                            <Tooltip label="Ver detalhes do pedido">
-                              <IconButton
-                                aria-label={`Ver detalhes do pedido ${sale.id}`}
-                                icon={<FiEye />}
-                                colorScheme="brand"
-                                variant="solid"
-                                size="sm"
-                                onClick={() => handleViewDetails(sale)}
-                              />
-                            </Tooltip>
                             <Box minW={0}>
                               <Text fontSize="xs" color="gray.500">
                                 Cliente
@@ -962,9 +888,29 @@ const SalesDashboard = ({ view = "overview" }) => {
                                 )}
                               </Text>
                             </Box>
-                            <Box gridColumn="1 / -1">
-                              <StatusBadge status={sale.status} />
-                            </Box>
+                            <Stack gridColumn="1 / -1" align="stretch" spacing={2}>
+                              <HStack wrap="wrap">
+                                <StatusBadge sale={sale} status={sale.status} />
+                                <Text fontSize="xs" color="gray.600">
+                                  {fulfillment(sale).name}
+                                </Text>
+                              </HStack>
+                              {normalizeStatus(sale.status) === "ENVIADO" && (
+                                <Text fontSize="sm" color="gray.600">
+                                  Aguardando confirmação do comprador
+                                </Text>
+                              )}
+                              <Button
+                                variant="outline"
+                                colorScheme="brand"
+                                minH="44px"
+                                onClick={() => handleViewDetails(sale)}
+                              >
+                                {getOrderAction(sale).nextStatus
+                                  ? "Ver e atualizar pedido"
+                                  : "Ver detalhes"}
+                              </Button>
+                            </Stack>
                           </Grid>
                         </Box>
                       ))}
@@ -1017,15 +963,15 @@ const SalesDashboard = ({ view = "overview" }) => {
                                   </Text>
                                 </Td>
                                 <Td>
-                                  <StatusBadge status={sale.status} />
+                                  <StatusBadge sale={sale} status={sale.status} />
                                 </Td>
                                 <Td>
                                   <HStack spacing={2} color="gray.700">
                                     <Icon
-                                      as={sale.shipment ? FiTruck : FiPackage}
+                                      as={fulfillment(sale).name === "Retirada" ? FiPackage : FiTruck}
                                     />
                                     <Text>
-                                      {sale.shipment ? "Entrega" : "Retirada"}
+                                      {fulfillment(sale).name}
                                     </Text>
                                   </HStack>
                                   <Text fontSize="sm" color="gray.500">
@@ -1132,7 +1078,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                   {formatDate(selectedSale?.saleDate)}
                 </Text>
               </Box>
-              <StatusBadge status={selectedSale?.status} />
+              <StatusBadge sale={selectedSale} status={selectedSale?.status} />
             </Flex>
           </DrawerHeader>
           <DrawerCloseButton />
@@ -1152,7 +1098,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                   onRefreshTracking={refreshTracking}
                   onSaveTracking={saveExternalTracking}
                 />
-                {normalizeStatus(selectedSale.status) === "ENVIADO" ? (
+                {selectedStatus === "ENVIADO" && supportsTracking ? (
                   <TrackingPanel
                     sale={selectedSale}
                     onSaveTracking={saveExternalTracking}
@@ -1184,11 +1130,7 @@ const SalesDashboard = ({ view = "overview" }) => {
 
                   <InfoPanel title="Entrega" icon={FiTruck}>
                     <Text fontWeight="semibold">
-                      {selectedSale.shippingMethod?.startsWith("melhor_envio:")
-                        ? "Melhor Envio"
-                        : selectedSale.shippingMethod === "local_delivery"
-                          ? "Entrega local"
-                          : "Retirada"}
+                      {fulfillment(selectedSale).name}
                     </Text>
                     {selectedSale.shippingMethod?.startsWith("melhor_envio:") &&
                       selectedSale.shippingQuote && (
@@ -1427,15 +1369,14 @@ const SalesDashboard = ({ view = "overview" }) => {
                     Atenção antes de marcar como enviado
                   </Text>
                   <Text fontSize="sm">
-                    Este pedido usa Melhor Envio, mas ainda não tem etiqueta
-                    gerada pela Kizi. Gere a etiqueta no botão ao lado ou crie o
-                    envio diretamente no site do Melhor Envio e informe o código
-                    de rastreio depois.
+                    Ainda não há etiqueta gerada pela Kizi. Se o pacote continua
+                    na loja, volte e escolha Gerar etiqueta. Se já fez a postagem
+                    por fora, informe o código de rastreio abaixo.
                   </Text>
                 </Box>
               ) : null}
 
-              {pendingStatus === "ENVIADO" ? (
+              {pendingStatus === "ENVIADO" && supportsTracking ? (
                 <FormControl>
                   <FormLabel>Código de rastreio (opcional)</FormLabel>
                   <Input
@@ -1484,7 +1425,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                     <Text fontSize="xs" color="gray.500" mb={2}>
                       Status atual
                     </Text>
-                    <StatusBadge status={selectedSale?.status} />
+                    <StatusBadge sale={selectedSale} status={selectedSale?.status} />
                   </Box>
                   <Flex
                     align="center"
@@ -1506,7 +1447,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                     <Text fontSize="xs" color="gray.500" mb={2}>
                       Novo status
                     </Text>
-                    <StatusBadge status={pendingStatus} />
+                    <StatusBadge sale={selectedSale} status={pendingStatus} />
                   </Box>
                 </Stack>
               </Box>
@@ -1541,18 +1482,15 @@ const SalesDashboard = ({ view = "overview" }) => {
               isLoading={updatingStatus}
               isDisabled={!pendingStatus}
               onClick={async () => {
-                if (!pendingStatus || updatingStatus) return;
-
-                try {
-                  await changeStatus(
-                    selectedSale?.id,
-                    pendingStatus,
-                    externalTrackingCode,
-                  );
+                if (!pendingStatus || pendingStatus !== selectedAction.nextStatus || updatingStatus) return;
+                const updated = await changeStatus(
+                  selectedSale.id,
+                  pendingStatus,
+                  supportsTracking && pendingStatus === "ENVIADO" ? externalTrackingCode : "",
+                );
+                if (updated) {
                   setIsStatusDrawerOpen(false);
                   setPendingStatus(null);
-                } catch (error) {
-                  console.error("Erro ao alterar status do pedido:", error);
                 }
               }}
             >
@@ -1967,7 +1905,7 @@ const OrderOperationPanel = ({ sale, action, isLoading, onChangeStatus, isGenera
           </Flex>
           <Box>
             <Text color="gray.500" fontSize="xs" fontWeight="bold">
-              Próxima tarefa
+              {action.nextStatus ? "Próxima tarefa" : "Situação do pedido"}
             </Text>
             <Text fontWeight="bold" fontSize="xl" lineHeight="short">
               {action.title}
@@ -2017,25 +1955,54 @@ const OrderOperationPanel = ({ sale, action, isLoading, onChangeStatus, isGenera
   );
 };
 
-const TrackingPanel = ({ sale, onSaveTracking }) => (
-  <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" p={4}>
-    <Text fontSize="xs" fontWeight="700" color="gray.500" textTransform="uppercase" letterSpacing="wide" mb={1}>
-      Rastreamento
-    </Text>
-    <Text fontSize="sm" color="gray.600" mb={3}>
-      {sale.melhorEnvioShipmentId
-        ? "Sincronize o código do Melhor Envio ou informe o código caso a etiqueta tenha sido criada fora da Kizi."
-        : "Informe o código se a etiqueta foi criada diretamente no site da transportadora."}
-    </Text>
-    <Flex gap={2} direction={{ base: "column", sm: "row" }}>
-      <Input bg="white" placeholder="Ex.: AA123456789BR" defaultValue={sale.externalTrackingCode || sale.melhorEnvioTrackingCode || ""} id={`tracking-${sale.id}`} />
-      <Button variant="outline" flexShrink={0} onClick={() => onSaveTracking(sale.id, document.getElementById(`tracking-${sale.id}`)?.value || "")}>Salvar código</Button>
-    </Flex>
-    {(sale.externalTrackingCode || sale.melhorEnvioTrackingCode) ? (
-      <Text mt={2} fontSize="xs" color="green.700">Código salvo: {sale.externalTrackingCode || sale.melhorEnvioTrackingCode}</Text>
-    ) : null}
-  </Box>
-);
+const TrackingPanel = ({ sale, onSaveTracking }) => {
+  const savedCode = sale.externalTrackingCode || sale.melhorEnvioTrackingCode || "";
+  const [code, setCode] = useState(savedCode);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setCode(savedCode), [sale.id, savedCode]);
+
+  return (
+    <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" p={4}>
+      <FormControl>
+        <FormLabel>Código de rastreio</FormLabel>
+        <Text fontSize="sm" color="gray.600" mb={3}>
+          {sale.melhorEnvioShipmentId
+            ? "Use Atualizar rastreio para consultar o Melhor Envio."
+            : "Se a transportadora forneceu um código, informe aqui para o cliente acompanhar o envio."}
+        </Text>
+        <Flex gap={2} direction={{ base: "column", sm: "row" }}>
+          <Input
+            placeholder="Ex.: AA123456789BR"
+            value={code}
+            isDisabled={saving}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button
+            variant="outline"
+            flexShrink={0}
+            isLoading={saving}
+            isDisabled={!code.trim() || code.trim() === savedCode}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await onSaveTracking(sale.id, code);
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            Salvar código
+          </Button>
+        </Flex>
+        {savedCode && (
+          <Text mt={2} fontSize="sm" color="green.700" overflowWrap="anywhere">
+            Código salvo: {savedCode}
+          </Text>
+        )}
+      </FormControl>
+    </Box>
+  );
+};
 
 const OverviewMetricCard = ({ title, value, description, icon }) => (
   <Flex

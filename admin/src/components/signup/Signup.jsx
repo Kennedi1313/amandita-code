@@ -1,61 +1,23 @@
-import { useAuth } from "../context/AuthContext.jsx";
-import { useNavigate } from "react-router-dom";
 import { useEffect } from "react";
-import { Flex, Heading, Image, Link, Stack, Text } from "@chakra-ui/react";
-import CreateCustomerForm from "../shared/CreateCustomerForm.jsx";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.jsx";
 
-const Signup = () => {
-  const { customer, setCustomerFromToken } = useAuth();
+const signupUrl = new URL(
+  "/login",
+  import.meta.env.VITE_PORTAL_URL || "http://localhost:5174",
+).href;
+
+export default function Signup() {
+  const { isCustomerAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (customer) {
-      navigate("/dashboard/customers");
+    if (isCustomerAuthenticated()) {
+      navigate("/dashboard", { replace: true });
+    } else {
+      window.location.replace(signupUrl);
     }
-  });
+  }, [isCustomerAuthenticated, navigate]);
 
-  return (
-    <Stack
-      minH={"100vh"}
-      backgroundColor={"#1f633c"}
-      direction={{ base: "column", md: "row" }}
-    >
-      <Flex p={8} flex={1} alignItems={"center"} justifyContent={"center"}>
-        <Stack spacing={4} w={"full"} maxW={"md"}>
-          <Image
-            src="/brand-mark-dark.png"
-            alt="Logo"
-            boxSize="150px"
-            objectFit="contain"
-            alignSelf="center"
-          />
-          <Stack
-            spacing={4}
-            w={"full"}
-            maxW={"md"}
-            backgroundColor={"white"}
-            color={"#1f633c"}
-            padding={"2rem"}
-            rounded={"lg"}
-          >
-            <Heading fontSize={"2xl"} mb={15}>
-              Faça seu cadastro
-            </Heading>
-            <CreateCustomerForm
-              onSuccess={(token) => {
-                localStorage.setItem("access_token", token);
-                setCustomerFromToken();
-                navigate("/dashboard");
-              }}
-            />
-            <Link color={"blue.500"} href={"/"}>
-              Já possui uma conta? Faça login aqui.
-            </Link>
-          </Stack>
-        </Stack>
-      </Flex>
-    </Stack>
-  );
-};
-
-export default Signup;
+  return <a href={signupUrl}>Continuar para o cadastro da loja</a>;
+}

@@ -89,8 +89,11 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
       .then((res) => {
         setCategories(res.data);
       })
-      .catch((err) => {
-        console.log(err);
+      .catch(() => {
+        errorNotification(
+          "Não conseguimos carregar as categorias",
+          "Confira sua conexão e reabra o formulário para escolher a categoria.",
+        );
       });
   }, []);
 
@@ -125,7 +128,8 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
     initialValues,
     validationSchema: Yup.object({
       name: Yup.string()
-        .max(50, "O nome não pode possuir mais que 50 caracteres")
+        .trim()
+        .max(50, "Use até 50 caracteres no nome")
         .required("Obrigatório"),
       category: Yup.string().required("Obrigatório"),
     }),
@@ -154,11 +158,11 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
         }
 
         const productData = {
-          name: updatedProduct.name,
+          name: updatedProduct.name.trim(),
           description: updatedProduct.description,
           price: updatedProduct.price === "NaN" ? "0" : updatedProduct.price,
-          promo: updatedProduct.promo,
-          quantity: updatedProduct.quantity,
+          promo: Number(updatedProduct.promo || 0),
+          quantity: Number(updatedProduct.quantity || 0),
           category: updatedProduct.category,
           imagesToDelete: imagesToDelete,
           variations: finalVariations,
@@ -320,6 +324,9 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
                   <MyTextInput
                     label="Desconto em % (opcional)"
                     name="promo"
+                    min={0}
+                    max={100}
+                    step={1}
                     type="number"
                     placeholder="0"
                   />
@@ -327,6 +334,9 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
                   <MyTextInput
                     label="Quantidade em estoque"
                     name="quantity"
+                    min={0}
+                    step={1}
+                    required
                     type="number"
                     placeholder="0"
                   />

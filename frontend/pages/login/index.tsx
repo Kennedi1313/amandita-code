@@ -16,7 +16,10 @@ declare global {
 }
 
 const safeRedirectPath = (redirect?: string | null) =>
-  redirect && redirect.startsWith("/") && !redirect.startsWith("//")
+  redirect &&
+  !redirect.includes("\\") &&
+  redirect.startsWith("/") &&
+  !redirect.startsWith("//")
     ? redirect
     : "/account";
 
@@ -26,6 +29,7 @@ const GoogleLoginButton = ({
   onCredential: (credential: string) => void;
 }) => {
   const buttonRef = useRef<HTMLDivElement | null>(null);
+  const [scriptFailed, setScriptFailed] = useState(false);
   const [scriptReady, setScriptReady] = useState(false);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   useEffect(() => {
@@ -36,7 +40,7 @@ const GoogleLoginButton = ({
     const renderGoogleButton = () => {
       if (
         !buttonRef.current ||
-        !window.google ||
+        !window.google?.accounts?.id ||
         (!scriptReady && attempts < 1)
       ) {
         return false;
@@ -73,10 +77,10 @@ const GoogleLoginButton = ({
       if (timer) clearInterval(timer);
     };
   }, [googleClientId, onCredential, scriptReady]);
-  if (!googleClientId)
+  if (scriptFailed)
     return (
       <p className="rounded-xl bg-gray-50 p-4 text-center text-sm text-gray-500">
-        Login com Google ainda não configurado nesta loja.
+        O Google não carregou. Confira sua conexão e recarregue a página.
       </p>
     );
   return (
@@ -85,6 +89,7 @@ const GoogleLoginButton = ({
         src="https://accounts.google.com/gsi/client"
         async
         defer
+        onError={() => setScriptFailed(true)}
         onLoad={() => setScriptReady(true)}
         onReady={() => setScriptReady(true)}
       />
@@ -103,7 +108,10 @@ const GoogleLoginButton = ({
 };
 
 const LoginForm = () => {
-  const { loginWithGoogle } = useAuth();
+  const { loginWithGoogle, login } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [visible, setVisible] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = safeRedirectPath(searchParams.get("redirect"));
@@ -122,7 +130,8 @@ const LoginForm = () => {
             !address?.street ||
             !address?.number ||
             !address?.district ||
-            !address?.city;
+            !address?.city ||
+            !address?.state;
           router.push(
             needsProfile
               ? `/account?redirect=${encodeURIComponent(redirectTo)}`
@@ -132,7 +141,6 @@ const LoginForm = () => {
         .catch((err: any) =>
           toast.error(
             err.response?.data?.message ||
-              err.response?.data ||
               "Não foi possível entrar com Google.",
           ),
         );
@@ -159,7 +167,101 @@ const LoginForm = () => {
           </div>
         </>
       )}
-      <GoogleLoginButton onCredential={handleGoogleCredential} />
+      {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+        <GoogleLoginButton onCredential={handleGoogleCredential} />
+      )}
+      <form
+        className="grid gap-3"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy) return;
+          const fields = new FormData(event.currentTarget);
+          setBusy(true);
+          setError("");
+          try {
+            await login({
+              username: String(fields.get("email")).trim(),
+              password: fields.get("password"),
+            });
+            clearGuestCheckoutDraft();
+            router.replace(redirectTo);
+          } catch (failure: any) {
+            setError(
+              failure.response
+                ? "Não foi possível entrar. Confira o e-mail e a senha desta loja."
+                : "Confira sua conexão e tente novamente.",
+            );
+            setBusy(false);
+          }
+        }}
+      >
+        <label className="grid gap-1">
+          E-mail
+          <input
+            type="email"
+            required
+            name="email"
+            autoComplete="username"
+            className="w-full min-h-12 rounded-lg border border-gray-400 px-3 text-base"
+          />
+        </label>
+        <div>
+          <label htmlFor="password">Senha</label>
+          <div className="relative mt-1">
+            <input
+              id="password"
+              type={visible ? "text" : "password"}
+              required
+              name="password"
+              autoComplete="current-password"
+              className="w-full min-h-12 rounded-lg border border-gray-400 pl-3 pr-24 text-base"
+            />
+            <button
+              type="button"
+              aria-controls="password"
+              className="absolute inset-y-0 right-0 px-3 text-sm font-semibold underline"
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? "Ocultar" : "Mostrar"}
+            </button>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red-800">
+            {error}
+          </p>
+        )}
+        <button
+          disabled={busy}
+          type="submit"
+          className="min-h-12 rounded-xl bg-gray-950 text-white font-semibold disabled:opacity-60"
+        >
+          {busy ? "Entrando…" : "Entrar com e-mail"}
+        </button>
+      </form>
+      <details className="text-sm">
+        <summary className="cursor-pointer py-3 font-semibold underline">
+          Esqueceu a senha?
+        </summary>
+        <p>
+          Esta loja ainda não envia links de redefinição. Confira as senhas
+          salvas no navegador. Nunca compartilhe sua senha.
+        </p>
+        {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+          <a
+            className="inline-flex min-h-11 items-center underline"
+            href="https://accounts.google.com/signin/recovery"
+          >
+            Recuperar acesso à conta Google
+          </a>
+        )}
+      </details>
+      <Link
+        className="min-h-12 flex items-center justify-center rounded-xl border border-gray-400 font-semibold"
+        href={isCheckoutFlow ? "/signup?redirect=/checkout" : "/signup"}
+      >
+        Criar uma conta
+      </Link>
     </div>
   );
 };
@@ -173,9 +275,9 @@ const Login = () => {
             <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-gray-500">
               Sua conta
             </p>
-            <h1 className="max-w-xl text-4xl font-bold leading-tight text-gray-950">
+            <p className="max-w-xl text-4xl font-bold leading-tight text-gray-950">
               Acesse seus pedidos com segurança.
-            </h1>
+            </p>
             <p className="mt-4 max-w-lg text-lg leading-7 text-gray-600">
               Entre para acompanhar seus pedidos e acessar seus dados salvos.
             </p>
@@ -198,11 +300,11 @@ const Login = () => {
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-gray-500">
               Acesso seguro
             </p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight text-gray-950">
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950">
               Entrar na sua conta
-            </h2>
+            </h1>
             <p className="mt-3 text-gray-600">
-              Use sua conta Google para abrir o histórico e os dados salvos.
+              Use a mesma forma de acesso do seu cadastro nesta loja.
             </p>
             <div className="my-7 border-t border-gray-100" />
             <LoginForm />

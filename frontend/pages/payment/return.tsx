@@ -24,7 +24,7 @@ const PaymentReturn = () => {
 
   useEffect(() => {
     if (!router.isReady) return;
-    if (provider !== "mercadopago" || !saleId) {
+    if (provider !== "mercadopago" || !saleId || !/^[1-9]\d*$/.test(saleId)) {
       setReturnState("invalid");
       setStatusChecked(true);
       return;
@@ -130,17 +130,27 @@ const PaymentReturn = () => {
               : isInvalid
                 ? "Este link não contém os dados necessários para consultar a compra. Volte ao checkout para revisar seu pedido."
                 : statusChecked
-                  ? "Não recebemos a confirmação do Mercado Pago. Se você voltou antes de pagar, seu pedido não foi concluído e seu carrinho continua salvo. Se você chegou a pagar, aguarde alguns minutos antes de tentar novamente."
+                  ? "Não recebemos a confirmação do Mercado Pago. Se você voltou antes de pagar, seu pedido não foi concluído e seu carrinho continua salvo. Se você chegou a pagar, consulte o pedido antes de fazer outro pagamento."
                   : "Seu pedido ainda não foi confirmado."}
         </p>
         {returnState !== "checking" && (
           <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            {returnState === "pending" && saleId && (
+              <Link
+                href={{
+                  pathname: "/success",
+                  query: { provider, saleId, ...(guestToken ? { guestToken } : {}) },
+                }}
+                className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-950 px-5 font-semibold text-white"
+              >
+                Consultar pedido #{saleId}
+              </Link>
+            )}
             <Link
               href="/checkout"
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800"
             >
-              <FiArrowLeft aria-hidden="true" /> Revisar pedido e voltar ao
-              checkout
+              <FiArrowLeft aria-hidden="true" /> Revisar pedido
             </Link>
             <Link
               href="/"

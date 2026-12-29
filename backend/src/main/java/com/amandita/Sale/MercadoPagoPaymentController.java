@@ -2,6 +2,7 @@ package com.amandita.Sale;
 
 import com.amandita.customer.Customer;
 import org.apache.commons.lang3.StringUtils;
+import jakarta.transaction.Transactional;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -94,7 +95,7 @@ public class MercadoPagoPaymentController {
         String email = authenticatedEmail(authentication);
         return saleDao.findByIdAndStoreId(saleId, storeId)
                 .filter(sale -> sale.getCustomer() != null && StringUtils.equalsIgnoreCase(email, sale.getCustomer().getEmail()))
-                .<ResponseEntity<?>>map(sale -> ResponseEntity.ok(new MercadoPagoSaleStatus(sale.getId(), sale.getStatus())))
+                .<ResponseEntity<?>>map(sale -> ResponseEntity.ok(statusOf(sale)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -110,8 +111,52 @@ public class MercadoPagoPaymentController {
                 .filter(sale -> sale.getGuestAccessTokenHash() != null
                         && tokenMatches(sale.getGuestAccessTokenHash(), token))
                 .<ResponseEntity<?>>map(sale -> ResponseEntity.ok(
-                        new MercadoPagoSaleStatus(sale.getId(), sale.getStatus())))
+                        statusOf(sale)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @Transactional
+    @PostMapping("/sale/{saleId}/receipt")
+    public ResponseEntity<?> confirmReceipt(@PathVariable Long saleId, HttpServletRequest request,
+                                            Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof Customer customer) || customer.getId() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return receive(saleId, request, sale -> sale.getGuestAccessTokenHash() == null
+                && sale.getCustomer() != null && customer.getId().equals(sale.getCustomer().getId()));
+    }
+
+    public record GuestReceipt(String token) {}
+
+    @Transactional
+    @PostMapping("/guest-sale/{saleId}/receipt")
+    public ResponseEntity<?> confirmGuestReceipt(@PathVariable Long saleId, HttpServletRequest request,
+                                                 @RequestBody GuestReceipt receipt) {
+        if (receipt == null || StringUtils.isBlank(receipt.token())) return ResponseEntity.notFound().build();
+        return receive(saleId, request, sale -> sale.getGuestAccessTokenHash() != null
+                && tokenMatches(sale.getGuestAccessTokenHash(), receipt.token()));
+    }
+
+    private ResponseEntity<?> receive(Long saleId, HttpServletRequest request,
+                                      java.util.function.Predicate<Sale> ownsOrder) {
+        Long storeId = (Long) request.getAttribute("storeId");
+        if (storeId == null) return ResponseEntity.notFound().build();
+        Sale sale = saleDao.findByIdForUpdate(saleId)
+                .filter(order -> storeId.equals(order.getStore().getId()))
+                .filter(ownsOrder).orElse(null);
+        if (sale == null) return ResponseEntity.notFound().build();
+        if ("ENTREGUE".equals(sale.getStatus())) return ResponseEntity.ok(statusOf(sale));
+        if (!"ENVIADO".equals(sale.getStatus())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body("Aguarde a loja liberar o pedido.");
+        }
+        sale.setStatus("ENTREGUE");
+        saleDao.insertSale(sale);
+        return ResponseEntity.ok(statusOf(sale));
+    }
+
+    private MercadoPagoSaleStatus statusOf(Sale sale) {
+        return new MercadoPagoSaleStatus(sale.getId(), sale.getStatus(), sale.getShippingMethod());
     }
 
     private boolean tokenMatches(String savedHash, String token) {
@@ -142,6 +187,6 @@ public class MercadoPagoPaymentController {
         throw new IllegalArgumentException("Cliente autenticado não identificado.");
     }
 
-    public record MercadoPagoSaleStatus(Long saleId, String status) {}
+    public record MercadoPagoSaleStatus(Long saleId, String status, String shippingMethod) {}
 
 }

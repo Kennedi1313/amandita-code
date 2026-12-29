@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -20,30 +20,44 @@ export default function Search() {
   const { currentPage, setCurrentPage } = usePagination();
   const router = useRouter();
   const storeInfo = useStoreInfo();
-  const query = router.query.name as string;
+  const query =
+    typeof router.query.name === "string" ? router.query.name.trim() : "";
 
   useEffect(() => {
     setCurrentPage(0);
   }, [query, setCurrentPage]);
 
+  const latestRequest = useRef<symbol | null>(null);
   const fetchProducts = useCallback(async () => {
-    if (!query) return;
+    const request = Symbol();
+    latestRequest.current = request;
+    if (!router.isReady) return;
+    if (!query) {
+      setLoadError(false);
+      setProductListSize(0);
+      setLoading(false);
+      return;
+    }
 
     setLoading(true);
     setLoadError(false);
     try {
       const data = await getProductsByName(query, currentPage);
+      if (request !== latestRequest.current) return;
       setProductList(data.content);
       setProductListSize(data.totalElements);
     } catch {
-      setLoadError(true);
+      if (request === latestRequest.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
-  }, [currentPage, query]);
+  }, [currentPage, query, router.isReady]);
 
   useEffect(() => {
     fetchProducts();
+    return () => {
+      latestRequest.current = null;
+    };
   }, [fetchProducts]);
 
   const pageTitle = `Busca por “${query || "produtos"}”`;
@@ -51,7 +65,9 @@ export default function Search() {
   const renderEmptyState = () => (
     <main className="mx-auto mt-20 flex min-h-[60vh] max-w-7xl flex-col items-center justify-center px-4 py-10 sm:px-6 md:mt-28 lg:px-8">
       <Head>
-        <title>{pageTitle} | {storeInfo?.name || "Loja"}</title>
+        <title>
+          {pageTitle} | {storeInfo?.name || "Loja"}
+        </title>
         <meta name="robots" content="noindex,follow" />
       </Head>
       <div className="w-full max-w-xl rounded-2xl border border-gray-200 bg-white px-6 py-14 text-center shadow-sm">
@@ -63,7 +79,9 @@ export default function Search() {
         <p className="mt-2 text-sm leading-6 text-gray-600">
           {loadError
             ? "Confira sua conexão e tente novamente."
-            : `Não encontramos resultados para “${query}”. Tente outro termo ou explore os destaques da loja.`}
+            : !query
+              ? "Digite o nome do produto para buscar na loja."
+              : `Não encontramos resultados para “${query}”. Tente outro termo ou explore os destaques da loja.`}
         </p>
         {loadError ? (
           <button
@@ -104,7 +122,9 @@ export default function Search() {
   return (
     <main className="mx-auto mt-20 min-h-[60vh] max-w-7xl px-4 py-6 sm:px-6 md:mt-28 md:py-10 lg:px-8">
       <Head>
-        <title>{pageTitle} | {storeInfo?.name || "Loja"}</title>
+        <title>
+          {pageTitle} | {storeInfo?.name || "Loja"}
+        </title>
         <meta name="robots" content="noindex,follow" />
       </Head>
       <header className="mb-7">
@@ -115,7 +135,8 @@ export default function Search() {
           Resultados para “{query}”
         </h1>
         <p className="mt-2 text-sm text-gray-600">
-          {productListSize} {productListSize === 1
+          {productListSize}{" "}
+          {productListSize === 1
             ? "produto encontrado"
             : "produtos encontrados"}
         </p>

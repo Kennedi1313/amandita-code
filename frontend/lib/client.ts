@@ -293,3 +293,10 @@ export const getStoreInfoByDomain = async (domain: string) => {
 export const getUrl = () => {
   return getApiBaseUrl();
 }
+
+export const confirmReceipt = (saleId: string | number, guestToken?: string) => {
+  const base = getUrl() + "/payment/mercadopago/";
+  return guestToken
+    ? axios.post(base + "guest-sale/" + saleId + "/receipt", { token: guestToken }, getStoreRequestConfig())
+    : axios.post(base + "sale/" + saleId + "/receipt", {}, getAuthConfig());
+};

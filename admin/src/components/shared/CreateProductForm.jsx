@@ -82,8 +82,11 @@ const CreateProductForm = ({ fetchProducts }) => {
       .then((res) => {
         setCategories(res.data);
       })
-      .catch((err) => {
-        console.log(err);
+      .catch(() => {
+        errorNotification(
+          "Não conseguimos carregar as categorias",
+          "Confira sua conexão e reabra o formulário para escolher a categoria.",
+        );
       });
   }, []);
 
@@ -104,7 +107,8 @@ const CreateProductForm = ({ fetchProducts }) => {
     },
     validationSchema: Yup.object({
       name: Yup.string()
-        .max(50, "O nome não pode possuir mais que 50 caracteres")
+        .trim()
+        .max(50, "Use até 50 caracteres no nome")
         .required("Obrigatório"),
       category: Yup.string().required("Obrigatório"),
     }),
@@ -131,11 +135,11 @@ const CreateProductForm = ({ fetchProducts }) => {
       }
 
       const productData = {
-        name: product.name,
+        name: product.name.trim(),
         description: product.description,
         price: product.price === "NaN" ? "0" : product.price,
-        promo: product.promo,
-        quantity: product.quantity,
+        promo: Number(product.promo || 0),
+        quantity: Number(product.quantity || 0),
         category: product.category,
         productType: product.productType,
         variations: finalVariations,
@@ -301,6 +305,9 @@ const CreateProductForm = ({ fetchProducts }) => {
                     <MyTextInput
                       label="Desconto em % (opcional)"
                       name="promo"
+                      min={0}
+                      max={100}
+                      step={1}
                       type="number"
                       borderColor="#e4f2d5"
                       focusBorderColor="#1f633c"
@@ -310,6 +317,9 @@ const CreateProductForm = ({ fetchProducts }) => {
                     <MyTextInput
                       label="Quantidade em estoque"
                       name="quantity"
+                      min={0}
+                      step={1}
+                      required
                       type="number"
                       borderColor="#e4f2d5"
                       focusBorderColor="#1f633c"

@@ -51,6 +51,9 @@ public class ProductJPADataAccessService implements ProductDao {
             case "name" -> Sort.by(Sort.Direction.ASC, "name");
             default -> Sort.by(Sort.Direction.DESC, "id");
         };
+        if (order.getOrderFor("id") == null) {
+            order = order.and(Sort.by(Sort.Direction.DESC, "id"));
+        }
         Pageable pageable = PageRequest.of(page, size, order);
         return productRepository.filterCategoryProducts(storeId, categories, publishedOnly, promoOnly,
                 inStockOnly, minPrice, maxPrice, pageable);

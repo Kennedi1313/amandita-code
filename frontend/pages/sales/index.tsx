@@ -1,3 +1,4 @@
+import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
 import React, { useCallback, useEffect, useState } from "react";
 import { getSalesByCustomerEmail } from "@/lib/client";
 import { getProductImageUrl } from "@/lib/productClient";
@@ -100,13 +101,13 @@ const Sales = () => {
       return "A loja recebeu o pagamento e vai preparar seu pedido.";
     }
     if (normalizedStatus === "PREPARANDO") {
-      return "Seu pedido esta sendo separado pela loja.";
+      return "Seu pedido está sendo separado pela loja.";
     }
     if (normalizedStatus === "ENVIADO") {
-      return "Seu pedido foi enviado. Quando houver código de rastreio, ele aparecerá nos detalhes desta compra.";
+      return "Confirme aqui quando estiver com seu pedido.";
     }
     if (normalizedStatus === "ENTREGUE") {
-      return "Pedido finalizado. Guarde essa compra no histórico.";
+      return "Recebimento confirmado. Você já pode avaliar os produtos.";
     }
     if (normalizedStatus === "RECUSADO" || normalizedStatus === "CANCELADO") {
       return "Esse pedido não vai seguir. Se precisar, refaça a compra.";
@@ -224,6 +225,7 @@ const Sales = () => {
               >
                 <button
                   className="w-full p-4 md:p-5 flex flex-col md:flex-row gap-4 md:items-center md:justify-between text-left"
+                  aria-expanded={isExpanded}
                   onClick={() => toggleAccordion(sale.id)}
                 >
                   <div className="flex gap-3 items-start">
@@ -247,7 +249,7 @@ const Sales = () => {
                         sale.status,
                       )}`}
                     >
-                      {getStatusLabel(sale.status)}
+                      {sale.status === "ENVIADO" ? dispatchLabel(sale.shippingMethod) : getStatusLabel(sale.status)}
                     </span>
                     <span className="font-semibold">
                       {formatSimpleCurrency(amounts.totalCents)}
@@ -305,6 +307,15 @@ const Sales = () => {
                       <p className="mt-1 font-medium">
                         {getNextStep(sale.status)}
                       </p>
+                      {sale.status === "ENVIADO" && (
+                        <OrderReceipt
+                          saleId={sale.id}
+                          method={sale.shippingMethod}
+                          onReceived={() => setSales(previous => previous.map(order =>
+                            order.id === sale.id ? { ...order, status: "ENTREGUE" } : order
+                          ))}
+                        />
+                      )}
                       {sale.paymentMethod && (
                         <p className="mt-1 text-sm text-gray-500">
                           Pagamento: {sale.paymentMethod}
