@@ -1,3 +1,4 @@
+import ShipmentTracking from "@/components/shipmentTracking";
 import GuestReview, { type ReviewItem } from "@/components/guestReview";
 import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
 import { consumeCheckoutCart } from "@/lib/checkout-cart";
@@ -25,6 +26,7 @@ const Success = () => {
   const [checkingTimedOut, setCheckingTimedOut] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [method, setMethod] = useState<string>();
+  const [sandboxTracking, setSandboxTracking] = useState(false);
   const [trackingCode, setTrackingCode] = useState<string>();
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [receiptConfirmed, setReceiptConfirmed] = useState(false);
@@ -72,6 +74,7 @@ const Success = () => {
           ).toUpperCase();
           if (!cancelled) {
             setMethod(response.data?.shippingMethod);
+            setSandboxTracking(response.data?.sandboxTracking === true);
             setTrackingCode(response.data?.trackingCode);
             setItems(response.data?.items ?? []);
             setSaleStatus(status);
@@ -226,19 +229,11 @@ const Success = () => {
         {["ENVIADO", "ENTREGUE"].includes(saleStatus) &&
           (trackingCode ? (
             <div className="mx-auto mt-4 max-w-md rounded-lg bg-blue-50 p-4 text-blue-950">
-              <p className="break-all">
-                Código de rastreio: <strong>{trackingCode}</strong>
-              </p>
-              {method?.startsWith("melhor_envio:") && (
-                <a
-                  href={`https://www.melhorrastreio.com.br/rastreio/${encodeURIComponent(trackingCode)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
-                >
-                  Acompanhar pedido no Melhor Rastreio
-                </a>
-              )}
+              <ShipmentTracking
+                code={trackingCode}
+                sandbox={sandboxTracking}
+                melhorEnvio={Boolean(method?.startsWith("melhor_envio:"))}
+              />
             </div>
           ) : method?.startsWith("melhor_envio:") &&
             saleStatus === "ENVIADO" ? (

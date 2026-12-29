@@ -117,7 +117,11 @@ class ReceiptTest {
         when(stores.findById(3L)).thenReturn(Optional.of(sale.getStore()));
         when(reviews.save(any(ProductReview.class))).thenAnswer(call -> call.getArgument(0));
 
+        sale.setMelhorEnvioOperationEnvironment("production");
+        assertFalse(guestStatus().sandboxTracking());
+        sale.setMelhorEnvioOperationEnvironment("sandbox");
         var sent = guestStatus();
+        assertTrue(sent.sandboxTracking());
         assertEquals("PAC123", sent.trackingCode());
         assertTrue(sent.items().isEmpty());
         var valid = new MercadoPagoPaymentController.GuestReview("private", 9L, 5, "Ótimo");

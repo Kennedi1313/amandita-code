@@ -202,7 +202,7 @@ public class MercadoPagoPaymentController {
                     .toList();
         }
         return new MercadoPagoSaleStatus(sale.getId(), sale.getStatus(), sale.getShippingMethod(),
-                trackingCode, items);
+                trackingCode, "sandbox".equalsIgnoreCase(sale.getMelhorEnvioOperationEnvironment()), items);
     }
 
     private boolean tokenMatches(String savedHash, String token) {
@@ -236,6 +236,6 @@ public class MercadoPagoPaymentController {
     public record ReviewItem(Long saleItemId, String productName, boolean reviewed) {}
 
     public record MercadoPagoSaleStatus(Long saleId, String status, String shippingMethod,
-                                        String trackingCode, List<ReviewItem> items) {}
+                                        String trackingCode, boolean sandboxTracking, List<ReviewItem> items) {}
 
 }

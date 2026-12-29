@@ -1,3 +1,4 @@
+import ShipmentTracking from "@/components/shipmentTracking";
 import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
 import React, { useCallback, useEffect, useState } from "react";
 import { getSalesByCustomerEmail } from "@/lib/client";
@@ -329,14 +330,11 @@ const Sales = () => {
                       <div className="mb-4 rounded-md border border-blue-100 bg-blue-50 p-3 text-blue-950">
                         <p className="text-xs uppercase text-blue-700">Acompanhamento</p>
                         {sale.melhorEnvioTrackingCode ? (
-                          <a
-                            href={`https://www.melhorrastreio.com.br/rastreio/${sale.melhorEnvioTrackingCode}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-1 inline-flex font-semibold underline underline-offset-4"
-                          >
-                            Acompanhar pedido · {sale.melhorEnvioTrackingCode}
-                          </a>
+                          <ShipmentTracking
+                            code={sale.melhorEnvioTrackingCode}
+                            sandbox={sale.sandboxTracking === true}
+                            melhorEnvio
+                          />
                         ) : sale.externalTrackingCode ? (
                           <p className="mt-1 text-sm">
                             Código de rastreio: {sale.externalTrackingCode}
