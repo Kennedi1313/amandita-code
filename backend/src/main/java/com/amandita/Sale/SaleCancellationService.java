@@ -26,7 +26,7 @@ public class SaleCancellationService {
 
     public SaleCancellationService(SaleRepository sales, MercadoPagoOAuthService payments,
                                    MelhorEnvioShipmentService shipping, TransactionTemplate tx,
-                                   JdbcTemplate db, @Value("${mercadopago.sandbox:false}") boolean sandbox) {
+                                   JdbcTemplate db, @Value("${mercadopago.refunds-sandbox:true}") boolean sandbox) {
         this.sales = sales;
         this.payments = payments;
         this.shipping = shipping;
@@ -117,6 +117,15 @@ public class SaleCancellationService {
                 // Do not leak upstream payloads or discard a possibly successful charge reversal.
                 int code = e instanceof MercadoPagoOAuthService.MercadoPagoApiException mp
                         ? mp.getStatusCode() : 0;
+                if (e instanceof MercadoPagoOAuthService.MercadoPagoApiException mp) {
+                    try {
+                        String reason = new org.json.JSONObject(mp.getResponseBody())
+                                .optJSONArray("cause").getJSONObject(0).optString("code");
+                        if (reason.matches("[a-zA-Z_0-9-]{1,48}")) log.warn("Refund response code={}", reason);
+                    } catch (RuntimeException ignored) {
+                        // Never log the provider's raw response.
+                    }
+                }
                 log.warn("Cancellation pending order={} step={} cause={} http={}",
                         id, step, e.getClass().getSimpleName(), code);
             }
@@ -142,7 +151,19 @@ public class SaleCancellationService {
 
     private JsonNode readPayment(Sale order, String path) {
         JsonNode payment = payments.requestMerchantApi(order.getStore().getId(), path, "GET", null, null);
-        verifyPayment(order, payment, sandbox);
+        try {
+            verifyPayment(order, payment, sandbox);
+        } catch (IllegalStateException rejected) {
+            log.warn("Payment check order={} referenceMatches={} idMatches={} live={} sandbox={} BRL={} amountMatches={} approved={} refunded={}",
+                    order.getId(), order.getId().toString().equals(payment.path("external_reference").asText()),
+                    order.getPaymentId().equals(payment.path("id").asText()),
+                    payment.path("live_mode").isBoolean() ? payment.path("live_mode").asBoolean() : null,
+                    sandbox, "BRL".equals(payment.path("currency_id").asText()),
+                    payment.path("transaction_amount").decimalValue().movePointRight(2)
+                            .compareTo(BigDecimal.valueOf(order.getTotalPrice())) == 0,
+                    "approved".equals(payment.path("status").asText()), fullyRefunded(payment));
+            throw rejected;
+        }
         return payment;
     }
 

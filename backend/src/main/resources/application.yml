@@ -57,6 +57,7 @@ mercadopago:
   subscription-webhook-secret: ${MERCADOPAGO_SUBSCRIPTION_WEBHOOK_SECRET:}
   return-base-url: ${MERCADOPAGO_RETURN_BASE_URL:}
   sandbox: ${MERCADOPAGO_SANDBOX:false}
+  refunds-sandbox: ${MERCADOPAGO_REFUNDS_SANDBOX:true}
 
 saas:
   base-domain: ${SAAS_BASE_DOMAIN:kizi.com.br}
