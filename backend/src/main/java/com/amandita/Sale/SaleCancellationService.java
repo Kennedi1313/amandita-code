@@ -124,6 +124,17 @@ public class SaleCancellationService {
                     } catch (RuntimeException ignored) {
                         // Never log the provider's raw response.
                     }
+                    if ("refund".equals(step) && code == 404) {
+                        tx.executeWithoutResult(t -> locked(store, id).requireRefundReview());
+                        try {
+                            payments.requestMerchantApi(store, path + "/refunds", "GET", null, null);
+                            log.warn("Refund listing accessible for order {}", id);
+                        } catch (MercadoPagoOAuthService.MercadoPagoApiException lookup) {
+                            log.warn("Refund listing order={} http={}", id, lookup.getStatusCode());
+                        } catch (RuntimeException lookup) {
+                            log.warn("Refund listing unavailable for order {}", id);
+                        }
+                    }
                 }
                 log.warn("Cancellation pending order={} step={} cause={} http={}",
                         id, step, e.getClass().getSimpleName(), code);

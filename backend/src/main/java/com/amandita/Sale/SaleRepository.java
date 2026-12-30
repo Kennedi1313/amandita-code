@@ -20,7 +20,7 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
     List<Sale> findTop3ByStoreIdOrderBySaleDateDescIdDesc(Long storeId);
 
     @Query(value = """
-            SELECT id, store_id FROM sale WHERE (status = 'CANCELANDO' OR (status = 'CANCELADO' AND cancellation_label = 'REQUESTED'))
+            SELECT id, store_id FROM sale WHERE ((status = 'CANCELANDO' AND coalesce(cancellation_refund, 'PENDING') <> 'REVIEW') OR (status = 'CANCELADO' AND cancellation_label = 'REQUESTED'))
                 AND (cancellation_attempts < 6 OR (status = 'CANCELADO' AND cancellation_attempts < 48 AND cancellation_updated < CURRENT_TIMESTAMP - INTERVAL '20 minutes'))
                 AND cancellation_updated < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
             ORDER BY cancellation_updated LIMIT 10

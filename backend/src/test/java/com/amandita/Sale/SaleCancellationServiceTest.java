@@ -149,4 +149,22 @@ class SaleCancellationServiceTest {
         verify(payments).requestMerchantApi(eq(3L), eq(PATH + "/refunds"), eq("POST"), any(), anyString());
         verifyNoInteractions(db);
     }
+
+    @Test
+    void missingRefundPaymentRequiresReviewWithoutRestocking() {
+        when(payments.requestMerchantApi(3L, PATH, "GET", null, null))
+                .thenReturn(payment(false));
+        var missing = new com.amandita.store.MercadoPagoOAuthService.MercadoPagoApiException(
+                404, "{\"cause\":[{\"code\":2000}]}");
+        when(payments.requestMerchantApi(eq(3L), eq(PATH + "/refunds"), eq("POST"),
+                isNull(), anyString())).thenThrow(missing);
+        when(payments.requestMerchantApi(3L, PATH + "/refunds", "GET", null, null))
+                .thenThrow(missing);
+
+        var result = service.cancel(3L, 5L, true);
+        assertEquals("CANCELANDO", result.status());
+        assertEquals("REVIEW", result.refund());
+        assertTrue(order.isStockDecremented());
+        verifyNoInteractions(db);
+    }
 }

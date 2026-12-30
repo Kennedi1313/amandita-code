@@ -92,6 +92,11 @@ public class Sale {
 
     public void setCancellationLabel(String state) { cancellationLabel = state; }
 
+    public void requireRefundReview() {
+        cancellationRefund = "REVIEW";
+        cancellationUpdated = LocalDateTime.now();
+    }
+
     public void completeCancellation() {
         cancellationRefund = "REFUNDED";
         status = "CANCELADO";

@@ -152,8 +152,13 @@ export function CancellationSummary({ sale }) {
       <Text fontWeight="bold">
         {done
           ? "Estorno confirmado pelo Mercado Pago"
+          : sale.cancellationRefund === "REVIEW"
+            ? "Estorno não localizado pelo Mercado Pago"
           : "Cancelamento em andamento"}
       </Text>
+      {sale.cancellationRefund === "REVIEW" && (
+        <Text>Confira a conexão com o Mercado Pago antes de retomar.</Text>
+      )}
       {sale.cancellationLabel === "PENDING" && (
         <Text>Cancelamento da etiqueta pendente</Text>
       )}
