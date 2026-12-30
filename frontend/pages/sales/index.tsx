@@ -1,5 +1,6 @@
 import ShipmentTracking from "@/components/shipmentTracking";
 import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
+import OrderCancellationRequest from "@/components/orderCancellationRequest";
 import React, { useCallback, useEffect, useState } from "react";
 import { getSalesByCustomerEmail } from "@/lib/client";
 import { getProductImageUrl } from "@/lib/productClient";
@@ -321,6 +322,12 @@ const Sales = () => {
                             order.id === sale.id ? { ...order, status: "ENTREGUE" } : order
                           ))}
                         />
+                      )}
+                      {["APROVADO", "PREPARANDO"].includes(sale.status) && !sale.cancellationRefund && (
+                        <OrderCancellationRequest saleId={sale.id} />
+                      )}
+                      {sale.cancellationRefund === "REQUESTED" && (
+                        <p role="status" className="mt-2 text-sm">Solicitação de cancelamento enviada à loja.</p>
                       )}
                       {sale.paymentMethod && (
                         <p className="mt-1 text-sm text-gray-500">

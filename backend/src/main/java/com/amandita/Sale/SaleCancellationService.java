@@ -61,6 +61,67 @@ public class SaleCancellationService {
         }
     }
 
+    public void requestManual(Long store, Long id, java.util.function.Predicate<Sale> owner) {
+        tx.executeWithoutResult(t -> {
+            Sale sale = locked(store, id);
+            if (!owner.test(sale)) throw new IllegalArgumentException("Pedido não encontrado.");
+            requireManualEligible(sale);
+            if (sale.getCancellationRefund() == null) sale.requestManualCancellation();
+        });
+    }
+
+    private static void requireManualEligible(Sale sale) {
+        if (!Set.of("APROVADO", "PREPARANDO").contains(sale.getStatus())
+                || !sale.isStockDecremented()) {
+            throw new IllegalArgumentException("Este pedido não pode ser cancelado por aqui.");
+        }
+    }
+
+    public void dismissRequest(Long store, Long id) {
+        tx.executeWithoutResult(t -> {
+            Sale sale = locked(store, id);
+            requireManualEligible(sale);
+            sale.dismissManualRequest();
+        });
+    }
+
+    public Result cancelManually(Long store, Long id, boolean restock) {
+        synchronized (shipping.orderLock(id)) {
+            return tx.execute(t -> {
+                Sale sale = locked(store, id);
+                if ("CANCELADO".equals(sale.getStatus())) {
+                    if ("REQUESTED".equals(sale.getCancellationLabel())) {
+                        String label = shipping.cancelUnposted(sale, true);
+                        sale.setCancellationLabel(label);
+                        if ("CANCELED".equals(label)) sale.setMelhorEnvioStatus("canceled");
+                    }
+                    return Result.from(sale);
+                }
+                if ("CANCELANDO".equals(sale.getStatus())) {
+                    if (!"REVIEW".equals(sale.getCancellationRefund())
+                            && !"PENDING".equals(sale.getCancellationRefund())) {
+                        throw new IllegalArgumentException("Confira o cancelamento antes de continuar.");
+                    }
+                } else {
+                    requireManualEligible(sale);
+                }
+                if (sale.getMelhorEnvioShipmentId() == null &&
+                        (sale.getMelhorEnvioOrderId() != null ||
+                        "CHECKOUT_PENDING".equals(sale.getMelhorEnvioOperationStatus()))) {
+                    throw new IllegalArgumentException("Finalize a emissão da etiqueta antes de cancelar.");
+                }
+                String label = sale.getMelhorEnvioShipmentId() == null ? "NONE"
+                        : shipping.cancelUnposted(sale, false);
+                if (restock && sale.isStockDecremented()) {
+                    for (SaleItem item : sale.getSaleItems()) restore(store, item);
+                }
+                sale.setMelhorEnvioLabelUrl(null);
+                sale.completeManualCancellation(restock, label);
+                return Result.from(sale);
+            });
+        }
+    }
+
     public Result cancel(Long store, Long id, Boolean restock) {
         synchronized (shipping.orderLock(id)) {
             // Commit the decision before calling providers. Subsequent attempts reuse it.
@@ -259,11 +320,16 @@ public class SaleCancellationService {
         if (rows != 1) throw new IllegalStateException("Estoque não localizado.");
     }
 
+    // Only reconcile shipping labels. Financial refunds are handled by the seller.
     @Scheduled(fixedDelayString = "PT3M")
     public void resume() {
         for (Object[] row : sales.pendingCancellations()) {
             try {
-                cancel(((Number) row[1]).longValue(), ((Number) row[0]).longValue(), null);
+                Long store = ((Number) row[1]).longValue();
+                Long id = ((Number) row[0]).longValue();
+                Sale sale = tx.execute(t -> locked(store, id));
+                if ("CANCELADO".equals(sale.getStatus())
+                        && "REQUESTED".equals(sale.getCancellationLabel())) reconcileLabel(store, id);
             } catch (RuntimeException e) {
                 log.warn("Could not reconcile cancellation {}", row[0]);
             }

@@ -56,6 +56,8 @@ public class SecurityFilterChainConfig {
                 .requestMatchers(HttpMethod.POST, "/api/v1/payment/mercadopago/webhook").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/payment/mercadopago/checkout").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/payment/mercadopago/guest-sale/*/receipt").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/order-requests/guest/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/order-requests/customer/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/payment/mercadopago/guest-sale/*/reviews").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/payment/mercadopago/sale/*/receipt").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/payment/mercadopago/guest-sale/**").permitAll()

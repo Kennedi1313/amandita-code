@@ -259,3 +259,10 @@ export const cancelOrder = (id, restock) =>
     { restock },
     getAuthConfig(),
   );
+
+export const dismissCancellationRequest = (id) =>
+  axios.post(
+    `${getUrl()}/api/v1/products/sales/${id}/dismiss-request`,
+    {},
+    getAuthConfig(),
+  );

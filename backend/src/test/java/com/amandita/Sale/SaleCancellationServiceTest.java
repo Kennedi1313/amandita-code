@@ -167,4 +167,38 @@ class SaleCancellationServiceTest {
         assertTrue(order.isStockDecremented());
         verifyNoInteractions(db);
     }
+
+    @Test
+    void manualRequestAndCancellationRestoreStockOnlyOnceWithoutPaymentCalls() {
+        service.requestManual(3L, 5L, sale -> true);
+        assertEquals("REQUESTED", order.getCancellationRefund());
+        assertEquals("APROVADO", order.getStatus());
+        when(db.update(contains("UPDATE product_variation"), eq(2), eq(11), eq(8), eq(3L))).thenReturn(1);
+
+        var result = service.cancelManually(3L, 5L, true);
+        assertEquals("CANCELADO", result.status());
+        assertEquals("MANUAL", result.refund());
+        assertEquals(result, service.cancelManually(3L, 5L, true));
+        verify(db).update(contains("UPDATE product_variation"), eq(2), eq(11), eq(8), eq(3L));
+        verifyNoMoreInteractions(db);
+        verifyNoInteractions(payments);
+    }
+
+    @Test
+    void manualRequestRequiresOwnershipAndUnshippedOrder() {
+        assertThrows(IllegalArgumentException.class, () -> service.requestManual(3L, 5L, sale -> false));
+        order.setStatus("ENVIADO");
+        assertThrows(IllegalArgumentException.class, () -> service.requestManual(3L, 5L, sale -> true));
+        assertThrows(IllegalArgumentException.class, () -> service.cancelManually(3L, 5L, true));
+        verifyNoInteractions(payments, db);
+    }
+
+    @Test
+    void manualRequestCanBeDismissedWithoutChangingStock() {
+        service.requestManual(3L, 5L, sale -> true);
+        service.dismissRequest(3L, 5L);
+        assertNull(order.getCancellationRefund());
+        assertTrue(order.isStockDecremented());
+        verifyNoInteractions(payments, db);
+    }
 }

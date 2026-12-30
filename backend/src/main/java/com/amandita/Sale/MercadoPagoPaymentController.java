@@ -203,10 +203,11 @@ public class MercadoPagoPaymentController {
         }
         return new MercadoPagoSaleStatus(sale.getId(), sale.getStatus(), sale.getShippingMethod(),
                 trackingCode, "sandbox".equalsIgnoreCase(sale.getMelhorEnvioOperationEnvironment()), items,
-                "REFUNDED".equals(sale.getCancellationRefund()));
+                "REFUNDED".equals(sale.getCancellationRefund()),
+                "REQUESTED".equals(sale.getCancellationRefund()));
     }
 
-    private boolean tokenMatches(String savedHash, String token) {
+    static boolean tokenMatches(String savedHash, String token) {
         try {
             String receivedHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(token.getBytes(StandardCharsets.UTF_8)));
@@ -237,6 +238,7 @@ public class MercadoPagoPaymentController {
     public record ReviewItem(Long saleItemId, String productName, boolean reviewed) {}
 
     public record MercadoPagoSaleStatus(Long saleId, String status, String shippingMethod,
-                                        String trackingCode, boolean sandboxTracking, List<ReviewItem> items, boolean refunded) {}
+                                        String trackingCode, boolean sandboxTracking, List<ReviewItem> items,
+                                        boolean refunded, boolean cancellationRequested) {}
 
 }

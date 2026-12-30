@@ -301,6 +301,11 @@ export const confirmReceipt = (saleId: string | number, guestToken?: string) => 
     : axios.post(base + "sale/" + saleId + "/receipt", {}, getAuthConfig());
 };
 
+export const requestOrderCancellation = (saleId: string | number, guestToken?: string) =>
+  guestToken
+    ? axios.post(getUrl() + "/order-requests/guest/" + saleId, { token: guestToken }, getStoreRequestConfig())
+    : axios.post(getUrl() + "/order-requests/customer/" + saleId, {}, getAuthConfig());
+
 export const createGuestReview = (
   saleId: string,
   payload: {

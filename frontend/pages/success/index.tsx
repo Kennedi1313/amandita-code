@@ -1,6 +1,7 @@
 import ShipmentTracking from "@/components/shipmentTracking";
 import GuestReview, { type ReviewItem } from "@/components/guestReview";
 import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
+import OrderCancellationRequest from "@/components/orderCancellationRequest";
 import { consumeCheckoutCart } from "@/lib/checkout-cart";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
@@ -31,6 +32,7 @@ const Success = () => {
   const [trackingCode, setTrackingCode] = useState<string>();
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [receiptConfirmed, setReceiptConfirmed] = useState(false);
+  const [cancellationRequested, setCancellationRequested] = useState(false);
   const [lookupFailed, setLookupFailed] = useState(false);
   const supportedProvider =
     router.query.provider === "mercadopago" ||
@@ -79,6 +81,7 @@ const Success = () => {
             setTrackingCode(response.data?.trackingCode);
             setItems(response.data?.items ?? []);
             setRefunded(response.data?.refunded === true);
+            setCancellationRequested(response.data?.cancellationRequested === true);
             setSaleStatus(status);
           }
           if (
@@ -293,6 +296,15 @@ const Success = () => {
               ))}
             </section>
           )}
+        {["APROVADO", "PREPARANDO"].includes(saleStatus) && saleId && (
+          <OrderCancellationRequest
+            key={saleId}
+            saleId={saleId}
+            guestToken={guestToken}
+            requested={cancellationRequested}
+            onRequested={() => setCancellationRequested(true)}
+          />
+        )}
         {saleStatus === "ENVIADO" && saleId && (
           <OrderReceipt
             saleId={saleId}

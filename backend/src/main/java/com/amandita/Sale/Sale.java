@@ -97,6 +97,27 @@ public class Sale {
         cancellationUpdated = LocalDateTime.now();
     }
 
+    public void requestManualCancellation() {
+        cancellationRefund = "REQUESTED";
+        cancellationUpdated = LocalDateTime.now();
+    }
+
+    public void dismissManualRequest() {
+        if ("REQUESTED".equals(cancellationRefund)) {
+            cancellationRefund = null;
+            cancellationUpdated = LocalDateTime.now();
+        }
+    }
+
+    public void completeManualCancellation(boolean restock, String label) {
+        cancellationRestock = restock;
+        cancellationLabel = label;
+        cancellationRefund = "MANUAL";
+        status = "CANCELADO";
+        if (restock) stockDecremented = false;
+        cancellationUpdated = LocalDateTime.now();
+    }
+
     public void completeCancellation() {
         cancellationRefund = "REFUNDED";
         status = "CANCELADO";
