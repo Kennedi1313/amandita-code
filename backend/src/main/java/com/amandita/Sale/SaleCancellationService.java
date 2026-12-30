@@ -169,8 +169,20 @@ public class SaleCancellationService {
         return payment;
     }
 
-    // Temporary stage-only test permit for the two approved, unshipped demo orders.
+    // Temporary stage permit for the checkout manually verified in the test UI.
     private boolean verifiedTestCheckout(Sale sale, JsonNode payment) {
+        if (Long.valueOf(8).equals(sale.getId()) && Long.valueOf(3).equals(sale.getStore().getId())
+                && "setedoces.mostradigital.com.br".equals(sale.getStore().getDomain())
+                && Double.valueOf(2400).equals(sale.getTotalPrice())
+                && "197024124195".equals(sale.getPaymentId())
+                && "197024124195".equals(payment.path("id").asText())
+                && "account_money".equals(payment.path("payment_method_id").asText())) {
+            JsonNode seller = payments.requestMerchantApi(3L, "/users/me", "GET", null, null);
+            return seller.path("id").isIntegralNumber()
+                    && seller.path("id").asText().equals(payment.path("collector_id").asText())
+                    && "TESTUSER3253581314365165449".equalsIgnoreCase(seller.path("nickname").asText())
+                    && seller.path("tags").toString().contains("\"test_user\"");
+        }
         if (!Set.of(5L, 7L).contains(sale.getId()) || !Long.valueOf(3).equals(sale.getStore().getId())
                 || !"setedoces.mostradigital.com.br".equals(sale.getStore().getDomain())
                 || !Double.valueOf(4266).equals(sale.getTotalPrice())
