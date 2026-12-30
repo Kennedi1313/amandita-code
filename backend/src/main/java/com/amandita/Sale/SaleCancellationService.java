@@ -3,7 +3,6 @@ package com.amandita.Sale;
 import com.amandita.store.MelhorEnvioShipmentService;
 import com.amandita.store.MercadoPagoOAuthService;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.math.BigDecimal;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -98,7 +97,7 @@ public class SaleCancellationService {
                 if ("approved".equals(payment.path("status").asText())) {
                     step = "refund";
                     payments.requestMerchantApi(store, path + "/refunds", "POST",
-                            JsonNodeFactory.instance.objectNode(), "kizi-full-" + order.getPaymentId());
+                            null, "kizi-full-" + order.getPaymentId());
                     step = "verify-refund";
                     payment = readPayment(order, path);
                 }
