@@ -191,9 +191,8 @@ public class SaleCancellationService {
                 JsonNode buyer = payments.requestMerchantApi(3L, "/users/" + payer.path("id").asText(),
                         "GET", null, null);
                 demoBuyer = buyer.path("id").asText().equals(payer.path("id").asText())
-                        && "TESTUSER2379523409968361174".equalsIgnoreCase(buyer.path("nickname").asText())
-                        && (buyer.path("tags").toString().contains("\"test_user\"")
-                            || sale.getGuestEmail().equalsIgnoreCase(buyer.path("email").asText()));
+                        && buyer.path("tags").toString().contains("\"test_user\"")
+                        && payer.path("email").asText().endsWith("@testuser.com");
             } catch (RuntimeException unavailable) {
                 log.warn("Test buyer profile unavailable for order {}", sale.getId());
             }
