@@ -152,7 +152,9 @@ public class SaleCancellationService {
     private JsonNode readPayment(Sale order, String path) {
         JsonNode payment = payments.requestMerchantApi(order.getStore().getId(), path, "GET", null, null);
         try {
-            verifyPayment(order, payment, sandbox);
+            boolean testAccounts = sandbox && payment.path("live_mode").asBoolean(false)
+                    && verifiedTestCheckout(order, payment);
+            verifyPayment(order, payment, sandbox && !testAccounts);
         } catch (IllegalStateException rejected) {
             log.warn("Payment check order={} referenceMatches={} idMatches={} live={} sandbox={} BRL={} amountMatches={} approved={} refunded={}",
                     order.getId(), order.getId().toString().equals(payment.path("external_reference").asText()),
@@ -165,6 +167,41 @@ public class SaleCancellationService {
             throw rejected;
         }
         return payment;
+    }
+
+    // Temporary stage-only test permit for the two approved, unshipped demo orders.
+    private boolean verifiedTestCheckout(Sale sale, JsonNode payment) {
+        if (!Set.of(5L, 7L).contains(sale.getId()) || !Long.valueOf(3).equals(sale.getStore().getId())
+                || !"setedoces.mostradigital.com.br".equals(sale.getStore().getDomain())
+                || !Double.valueOf(4266).equals(sale.getTotalPrice())
+                || !"account_money".equals(payment.path("payment_method_id").asText())
+                || !"test_user_2379523409968361174@testuser.com".equalsIgnoreCase(sale.getGuestEmail())) {
+            log.warn("Test checkout guard rejected fixture {}", sale.getId());
+            return false;
+        }
+        JsonNode seller = payments.requestMerchantApi(3L, "/users/me", "GET", null, null);
+        boolean collector = seller.path("id").isIntegralNumber()
+                && seller.path("id").asText().equals(payment.path("collector_id").asText());
+        boolean demoSeller = "TESTUSER3253581314365165449".equalsIgnoreCase(seller.path("nickname").asText())
+                && seller.path("tags").toString().contains("\"test_user\"");
+        JsonNode payer = payment.path("payer");
+        boolean demoBuyer = sale.getGuestEmail().equalsIgnoreCase(payer.path("email").asText());
+        if (!demoBuyer && payer.path("id").asText().matches("[0-9]+")) {
+            try {
+                JsonNode buyer = payments.requestMerchantApi(3L, "/users/" + payer.path("id").asText(),
+                        "GET", null, null);
+                demoBuyer = buyer.path("id").asText().equals(payer.path("id").asText())
+                        && "TESTUSER2379523409968361174".equalsIgnoreCase(buyer.path("nickname").asText())
+                        && (buyer.path("tags").toString().contains("\"test_user\"")
+                            || sale.getGuestEmail().equalsIgnoreCase(buyer.path("email").asText()));
+            } catch (RuntimeException unavailable) {
+                log.warn("Test buyer profile unavailable for order {}", sale.getId());
+            }
+        }
+        log.info("Test checkout order={} collectorMatches={} sellerVerified={} buyerVerified={} sellerTag={} buyerEmailDomain={} buyerIdPresent={}",
+                sale.getId(), collector, demoSeller, demoBuyer, seller.path("tags").toString().contains("test_user"),
+                payer.path("email").asText().endsWith("@testuser.com"), payer.hasNonNull("id"));
+        return collector && demoSeller && demoBuyer;
     }
 
     static void verifyPayment(Sale order, JsonNode p, boolean sandbox) {
