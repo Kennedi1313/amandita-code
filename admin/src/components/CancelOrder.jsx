@@ -4,23 +4,19 @@ import {
   Button,
   Checkbox,
   Flex,
-  IconButton,
-  Menu,
-  MenuButton,
-  MenuItem,
-  MenuList,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   ModalOverlay,
-  Portal,
   Text,
   useDisclosure,
 } from "@chakra-ui/react";
-import { FiMoreHorizontal } from "react-icons/fi";
-import { cancelOrder, dismissCancellationRequest } from "../services/product-client.js";
+import {
+  cancelOrder,
+  dismissCancellationRequest,
+} from "../services/product-client.js";
 import { errorNotification } from "../services/notification.js";
 
 export default function CancelOrder({ sale, amount, onChange, disabled }) {
@@ -28,15 +24,17 @@ export default function CancelOrder({ sale, amount, onChange, disabled }) {
   const [restock, setRestock] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const refusal = useDisclosure();
   if (!sale) return null;
   const retry = sale.status === "CANCELANDO";
-  const complete = sale.cancellationRefund === "REFUNDED";
-  const checkLabel = sale.status === "CANCELADO" && sale.cancellationLabel === "REQUESTED";
+  const checkLabel =
+    sale.status === "CANCELADO" && sale.cancellationLabel === "REQUESTED";
   const requested = sale.cancellationRefund === "REQUESTED";
   async function dismiss() {
     setPending(true);
     try {
       await dismissCancellationRequest(sale.id);
+      refusal.onClose();
       onChange({ ...sale, cancellationRefund: null });
     } catch {
       errorNotification("Não foi possível atualizar", "Tente novamente.");
@@ -83,59 +81,59 @@ export default function CancelOrder({ sale, amount, onChange, disabled }) {
         {checkLabel ? "Consultar etiqueta" : "Concluir cancelamento manual"}
       </Button>
     );
-  if (requested) {
-    return (
-      <Flex gap={2}>
-        <Button size="sm" variant="ghost" isDisabled={pending} onClick={dismiss}>Recusar</Button>
-        <Button size="sm" colorScheme="red" onClick={onOpen}>Revisar solicitação</Button>
-        <Modal isOpen={isOpen} isCentered onClose={pending ? () => {} : onClose}>
-          <ModalOverlay />
-          <ModalOverlay />
-          <ModalContent mx={3}>
-            <ModalHeader>Cancelar pedido #{sale.id}?</ModalHeader>
-            <ModalBody>
-              <Text>
-                Devolva {amount} {sale.paymentMethod === "MERCADO_PAGO"
-                  ? "no Mercado Pago" : "pelo meio de pagamento usado"} após cancelar.
-              </Text>
-              <Checkbox mt={4} isChecked={restock} onChange={(e) => setRestock(e.target.checked)}>
-                Devolver produtos ao estoque
-              </Checkbox>
-              {error && <Text role="alert" color="red.700">{error}</Text>}
-            </ModalBody>
-            <ModalFooter gap={2}>
-              <Button variant="ghost" onClick={onClose}>Voltar</Button>
-              <Button colorScheme="red" isLoading={pending} onClick={submit}>Cancelar pedido</Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      </Flex>
-    );
-  }
   return (
     <>
-      <Menu>
-        <MenuButton
-          as={IconButton}
-          aria-label="Mais opções do pedido"
-          icon={<FiMoreHorizontal />}
-          variant="ghost"
-          isDisabled={disabled}
-        />
-        <Portal>
-          <MenuList>
-            <MenuItem
-              color="red.700"
-              onClick={() => {
-                setError("");
-                onOpen();
-              }}
+      <Flex gap={2} wrap="wrap">
+        {requested && (
+          <Button
+            size="sm"
+            variant="ghost"
+            isDisabled={pending || disabled}
+            onClick={refusal.onOpen}
+          >
+            Recusar
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant={requested ? "solid" : "ghost"}
+          colorScheme="red"
+          isDisabled={disabled || pending}
+          onClick={() => {
+            setError("");
+            onOpen();
+          }}
+        >
+          {requested ? "Revisar cancelamento" : "Cancelar pedido"}
+        </Button>
+      </Flex>
+      <Modal
+        isOpen={refusal.isOpen}
+        isCentered
+        onClose={pending ? () => {} : refusal.onClose}
+        size="sm"
+      >
+        <ModalOverlay />
+        <ModalContent mx={3}>
+          <ModalHeader>Recusar cancelamento?</ModalHeader>
+          <ModalBody>
+            O pedido #{sale.id} seguirá normalmente. Avise o cliente sobre a
+            decisão.
+          </ModalBody>
+          <ModalFooter gap={2}>
+            <Button
+              variant="ghost"
+              isDisabled={pending}
+              onClick={refusal.onClose}
             >
-              Cancelar pedido
-            </MenuItem>
-          </MenuList>
-        </Portal>
-      </Menu>
+              Voltar
+            </Button>
+            <Button colorScheme="brand" isLoading={pending} onClick={dismiss}>
+              Recusar solicitação
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
       <Modal
         isOpen={isOpen}
         isCentered
@@ -147,11 +145,17 @@ export default function CancelOrder({ sale, amount, onChange, disabled }) {
           <ModalHeader>Cancelar pedido #{sale.id}?</ModalHeader>
           <ModalBody>
             <Text>
-              Devolva <strong>{amount}</strong> {sale.paymentMethod === "MERCADO_PAGO"
-                ? "no Mercado Pago" : "pelo meio de pagamento usado"} após cancelar.
+              Devolva <strong>{amount}</strong>{" "}
+              {sale.paymentMethod === "MERCADO_PAGO"
+                ? "no Mercado Pago"
+                : "pelo meio de pagamento usado"}{" "}
+              após cancelar.
             </Text>
             {sale.melhorEnvioShipmentId && (
-              <Text mt={2}>A etiqueta será cancelada. Não poste o pacote.</Text>
+              <Text mt={2}>
+                Não poste o pacote. Confira a situação da etiqueta após
+                cancelar.
+              </Text>
             )}
             <Checkbox
               mt={4}
@@ -200,15 +204,17 @@ export function CancellationSummary({ sale }) {
             ? "Pedido cancelado"
             : requested
               ? "Cliente solicitou cancelamento"
-          : sale.cancellationRefund === "REVIEW"
-            ? "Estorno não localizado pelo Mercado Pago"
-          : "Cancelamento em andamento"}
+              : sale.cancellationRefund === "REVIEW"
+                ? "Estorno não localizado pelo Mercado Pago"
+                : "Cancelamento em andamento"}
       </Text>
-      {manual && <Text>
-        {sale.paymentMethod === "MERCADO_PAGO"
-          ? "Faça a devolução do dinheiro no Mercado Pago."
-          : "Faça a devolução pelo meio de pagamento usado."}
-      </Text>}
+      {manual && (
+        <Text>
+          {sale.paymentMethod === "MERCADO_PAGO"
+            ? "Faça a devolução do dinheiro no Mercado Pago."
+            : "Faça a devolução pelo meio de pagamento usado."}
+        </Text>
+      )}
       {sale.cancellationRefund === "REVIEW" && (
         <Text>Confira a conexão com o Mercado Pago antes de retomar.</Text>
       )}

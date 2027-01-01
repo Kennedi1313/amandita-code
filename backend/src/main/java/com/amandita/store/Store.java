@@ -33,6 +33,8 @@ public class Store {
     private String mpAccessToken;
     @Column(name = "mp_refresh_token", columnDefinition = "text")
     private String mpRefreshToken;
+    @Column(name = "mercado_pago_enabled", nullable = false)
+    private boolean mercadoPagoEnabled;
     @Column(name = "mp_subscription_id")
     private String mpSubscriptionId;
     @Column(name = "mp_subscription_status")
@@ -58,6 +60,8 @@ public class Store {
 
     private String melhorEnvioAccessToken;
     private String melhorEnvioRefreshToken;
+    @Column(name = "melhor_envio_enabled", nullable = false)
+    private boolean melhorEnvioEnabled;
     private String instagram;
     private String whatsapp;
     private Boolean pickupEnabled = false;
@@ -291,6 +295,24 @@ public class Store {
 
     public Boolean getPickupEnabled() {
         return pickupEnabled;
+    }
+
+    public boolean isMelhorEnvioEnabled() { return melhorEnvioEnabled; }
+
+    public boolean isMercadoPagoEnabled() { return mercadoPagoEnabled; }
+
+    public void setMercadoPagoEnabled(boolean enabled) { this.mercadoPagoEnabled = enabled; }
+
+    public boolean isMercadoPagoAvailable() {
+        return plan == StorePlan.COMPLETE && mercadoPagoEnabled
+                && mpAccessToken != null && !mpAccessToken.isBlank();
+    }
+
+    public void setMelhorEnvioEnabled(boolean enabled) { this.melhorEnvioEnabled = enabled; }
+
+    public boolean isMelhorEnvioAvailable() {
+        return plan == StorePlan.COMPLETE && melhorEnvioEnabled
+                && melhorEnvioAccessToken != null && !melhorEnvioAccessToken.isBlank();
     }
 
     public void setPickupEnabled(Boolean pickupEnabled) {

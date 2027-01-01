@@ -30,7 +30,7 @@ import {
 } from "./utils/categoryTree.js";
 import Pagination from "./components/product/Pagination.jsx";
 import { usePagination } from "./components/context/PaginationContext.jsx";
-import { getCategories } from "./services/client.js";
+import { getCategories, getStoreInfo } from "./services/client.js";
 import { FiPackage, FiSearch } from "react-icons/fi";
 
 const Product = () => {
@@ -43,6 +43,7 @@ const Product = () => {
   const [productListSize, setProductListSize] = useState(0);
   const { currentPage, setCurrentPage } = usePagination();
   let [categories, setCategories] = useState([]);
+  const [shippingMeasuresRequired, setShippingMeasuresRequired] = useState(false);
 
   const [query, setQuery] = useState("");
   const latest = useRef(0);
@@ -78,6 +79,9 @@ const Product = () => {
   };
 
   useEffect(() => {
+    getStoreInfo()
+      .then(({ data }) => setShippingMeasuresRequired(data.melhorEnvioEnabled === true))
+      .catch(() => {});
     getCategories()
       .then((res) => {
         setCategories(res.data);
@@ -214,6 +218,7 @@ const Product = () => {
                 <CardWithImage
                   key={product.id}
                   {...product}
+                  shippingMeasuresRequired={shippingMeasuresRequired}
                   fetchProducts={fetchProducts}
                 />
               ))}

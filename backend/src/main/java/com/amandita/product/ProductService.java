@@ -99,7 +99,7 @@ public class ProductService {
                 .map(productDTOMapper);
     }
 
-    private List<String> getCategorySlugs(String slug, Long storeId) {
+    List<String> getCategorySlugs(String slug, Long storeId) {
         if (categoryRepository == null) return List.of(slug);
         List<Category> categories = categoryRepository.findAllByStoreId(storeId);
         Map<Long, List<Category>> children = categories.stream()
@@ -341,6 +341,7 @@ public class ProductService {
 
             if (productDao.existsSaleItemByVariationId(variationId)) {
                 existingVariation.setQuantity(0);
+                existingVariation.setDisplayOrder(-1);
             } else {
                 iterator.remove();
             }
@@ -367,6 +368,40 @@ public class ProductService {
                                           MultipartFile file,
                                           Long storeId) {
         updateProductImages(productId, List.of(file), List.of(), storeId);
+    }
+
+    public List<String> resolveImageOrder(Integer productId, List<String> order, int uploaded, Long storeId) {
+        requireProductByIdAndStore(productId, storeId);
+        List<String> current = productDao.selectAllImageIdsByProductId(productId);
+        int existingCount = current.size() - uploaded;
+        if (existingCount < 0 || order.size() != current.size()) {
+            throw new RequestValidationException("Ordem de fotos inválida.");
+        }
+        List<String> resolved = new ArrayList<>();
+        for (String token : order) {
+            if (token.startsWith("id:") && current.subList(0, existingCount).contains(token.substring(3))) {
+                resolved.add(token.substring(3));
+            } else if (token.startsWith("new:")) {
+                try {
+                    int index = Integer.parseInt(token.substring(4));
+                    if (index < 0 || index >= uploaded) throw new NumberFormatException();
+                    resolved.add(current.get(existingCount + index));
+                } catch (NumberFormatException exception) {
+                    throw new RequestValidationException("Ordem de fotos inválida.");
+                }
+            } else {
+                throw new RequestValidationException("Ordem de fotos inválida.");
+            }
+        }
+        if (new HashSet<>(resolved).size() != current.size()) {
+            throw new RequestValidationException("Ordem de fotos inválida.");
+        }
+        return resolved;
+    }
+
+    public void setImageCover(Integer productId, List<String> imageIds, Long storeId) {
+        requireProductByIdAndStore(productId, storeId);
+        productDao.updateProductImageId(imageIds.isEmpty() ? null : imageIds.get(0), productId);
     }
 
     public void updateProductImages(Integer productId, List<MultipartFile> files, @NotNull List<String> imagesToDelete, Long storeId) {
@@ -414,8 +449,8 @@ public class ProductService {
 
         List<String> imageIds = productDao.selectAllImageIdsByProductId(productId);
         if(!imageIds.isEmpty()) {
-            // Adiciona a ultima imagem como profile image do produto
-            productDao.updateProductImageId(imageIds.get(imageIds.size() - 1), productId);
+            // A primeira imagem é a capa do produto.
+            productDao.updateProductImageId(imageIds.get(0), productId);
         } else {
             productDao.updateProductImageId(null, productId);
         }
@@ -504,7 +539,7 @@ public class ProductService {
             Integer unitPrice = product.getPrice();
             if (request.getVariationId() != null) {
                 variation = product.getVariations().stream()
-                        .filter(item -> request.getVariationId().equals(item.getId()))
+                        .filter(item -> !item.isArchived() && request.getVariationId().equals(item.getId()))
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Variation not found with id: " + request.getVariationId()));
 

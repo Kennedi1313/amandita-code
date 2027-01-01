@@ -14,6 +14,33 @@ import jakarta.persistence.LockModeType;
 @Transactional
 public interface SaleRepository extends JpaRepository<Sale, Long> {
     Page<Sale> findAllByStoreId(Long storeId, Pageable pageable);
+    Page<Sale> findAllByCustomer_IdAndStore_IdOrderBySaleDateDescIdDesc(
+            Integer customerId, Long storeId, Pageable pageable);
+    Page<Sale> findAllByGuestEmailIgnoreCaseAndStore_IdAndCustomerIsNullOrderBySaleDateDescIdDesc(
+            String email, Long storeId, Pageable pageable);
+
+    interface GuestBuyer {
+        String getEmail();
+        String getName();
+        String getPhone();
+    }
+
+    @Query(value = """
+            SELECT email, name, phone FROM (
+                SELECT DISTINCT ON (lower(guest_email))
+                    lower(guest_email) AS email, guest_name AS name, guest_phone AS phone, sale_date
+                FROM sale
+                WHERE store_id = :storeId AND customer_id IS NULL
+                  AND nullif(trim(guest_email), '') IS NOT NULL
+                ORDER BY lower(guest_email), sale_date DESC, id DESC
+            ) guests ORDER BY sale_date DESC, email
+            """,
+            countQuery = """
+            SELECT count(DISTINCT lower(guest_email)) FROM sale
+            WHERE store_id = :storeId AND customer_id IS NULL
+              AND nullif(trim(guest_email), '') IS NOT NULL
+            """, nativeQuery = true)
+    Page<GuestBuyer> findGuestBuyers(Long storeId, Pageable pageable);
     Page<Sale> findAllByStoreIdAndIdLessThan(Long storeId, Long beforeId, Pageable pageable);
     Page<Sale> findAllByCustomer_EmailAndStoreIdAndIdLessThan(
             String email, Long storeId, Long beforeId, Pageable pageable);

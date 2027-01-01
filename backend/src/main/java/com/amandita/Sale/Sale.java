@@ -78,6 +78,12 @@ public class Sale {
     public String getCancellationLabel() { return cancellationLabel; }
     public String getCancellationRefund() { return cancellationRefund; }
 
+    public boolean wasCancellationDeclined() {
+        // Only a dismissed request clears the refund state while keeping the update time.
+        return cancellationUpdated != null && cancellationRefund == null
+                && cancellationRestock == null && cancellationAttempts == 0;
+    }
+
     public void beginCancellation(boolean restock) {
         cancellationRestock = restock;
         cancellationLabel = melhorEnvioShipmentId == null ? "NONE" : "PENDING";

@@ -55,7 +55,7 @@ public final class MelhorEnvioQuoteFingerprint {
         int stock = product.getQuantity();
         if (item.getVariationId() != null) {
             ProductVariation variation = product.getVariations().stream()
-                    .filter(candidate -> item.getVariationId().equals(candidate.getId()))
+                    .filter(candidate -> !candidate.isArchived() && item.getVariationId().equals(candidate.getId()))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Opção do produto não encontrada."));
             price = variation.getPrice();

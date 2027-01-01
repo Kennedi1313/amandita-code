@@ -5,6 +5,8 @@ import com.amandita.product.ProductDTOMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,6 +43,37 @@ public class AdminSalesController {
 
     private SaleResponse response(Sale sale) {
         return SaleResponse.fromEntity(sale, products, customers);
+    }
+
+    @GetMapping("/customer/{customerId}")
+    public Page<SaleResponse> customerSales(@RequestAttribute Long storeId,
+                                            @PathVariable Integer customerId,
+                                            @RequestParam(defaultValue = "0") int page) {
+        return sales.findAllByCustomer_IdAndStore_IdOrderBySaleDateDescIdDesc(
+                customerId, storeId, PageRequest.of(Math.max(0, page), 10))
+                .map(this::response);
+    }
+
+    @GetMapping("/guests")
+    public Page<SaleRepository.GuestBuyer> guests(@RequestAttribute Long storeId,
+                                                   @RequestParam(defaultValue = "0") int page) {
+        return sales.findGuestBuyers(storeId, PageRequest.of(Math.max(0, page), 50));
+    }
+
+    @GetMapping("/guests/orders")
+    public Page<SaleResponse> guestSales(@RequestAttribute Long storeId,
+                                        @RequestParam String email,
+                                        @RequestParam(defaultValue = "0") int page) {
+        return sales.findAllByGuestEmailIgnoreCaseAndStore_IdAndCustomerIsNullOrderBySaleDateDescIdDesc(
+                email.trim(), storeId, PageRequest.of(Math.max(0, page), 10))
+                .map(this::response);
+    }
+
+    @GetMapping("/detail/{saleId}")
+    public SaleResponse sale(@RequestAttribute Long storeId, @PathVariable Long saleId) {
+        return sales.findByIdAndStoreId(saleId, storeId)
+                .map(this::response)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     public record Day(LocalDate date, long orders, long confirmed, long amount) {}

@@ -69,7 +69,7 @@ export default function CreateCustomerForm({
           </div>
           <button
             disabled={isSubmitting}
-            className="mt-6 min-h-12 w-full rounded-xl bg-gray-950 font-semibold text-white disabled:opacity-60"
+            className="mt-6 min-h-12 w-full rounded-xl bg-primary font-semibold text-white disabled:opacity-60"
             type="submit"
           >
             {isSubmitting ? "Criando conta…" : "Criar minha conta"}

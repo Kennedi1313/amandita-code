@@ -23,7 +23,6 @@ import {
   FiMoreHorizontal,
   FiPlus,
   FiTrash,
-  FiFolder,
   FiMove,
   FiPackage,
 } from "react-icons/fi";
@@ -79,6 +78,23 @@ export default function Categories() {
   }, []);
 
   const rows = flattenCategoryTree(list);
+  const treePositions = new Map();
+  const lastChild = new Map();
+  rows.forEach(({ category }) => {
+    lastChild.set(String(category.parentId ?? "root"), String(category.id));
+  });
+  const categoriesById = new Map(list.map((category) => [String(category.id), category]));
+  rows.forEach(({ category, depth }) => {
+    const branches = [];
+    let current = category;
+    for (let level = depth; level > 0 && current; level -= 1) {
+      branches.unshift(
+        lastChild.get(String(current.parentId ?? "root")) === String(current.id),
+      );
+      current = categoriesById.get(String(current.parentId));
+    }
+    treePositions.set(String(category.id), branches);
+  });
   const query = search.trim().toLocaleLowerCase("pt-BR");
   const hidden = new Set();
   const visible = rows.filter(({ category: c }) => {
@@ -256,7 +272,7 @@ export default function Categories() {
   );
   return (
     <SidebarWithHeader>
-      <Box maxW="5xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
+      <Box maxW="7xl" mx="auto" px={{ base: 0, md: 6 }} py={{ base: 3, md: 8 }}>
         <PageHeader title="Categorias">
           <Button
             leftIcon={<FiPlus />}
@@ -309,7 +325,7 @@ export default function Categories() {
               )}
               {visible.map(({ category: c, depth }) => {
                 const hasChildren = list.some(
-                  (child) => child.parentId === c.id,
+                  (child) => String(child.parentId) === String(c.id),
                 );
                 const expanded = query || !collapsed.has(c.id);
                 const active =
@@ -321,10 +337,6 @@ export default function Categories() {
                       <Flex
                         align="center"
                         py={2}
-                        pl={{
-                          base: Math.min(depth, 4) * 3,
-                          md: Math.min(depth, 12) * 6,
-                        }}
                         draggable={!draft && !busy}
                         onDragStart={(e) => {
                           e.dataTransfer.setData("text/plain", String(c.id));
@@ -336,10 +348,52 @@ export default function Categories() {
                         }}
                         {...dropProps(c.id)}
                       >
+                        {depth > 0 && (
+                          <Box
+                            aria-hidden="true"
+                            flexShrink={0}
+                            alignSelf="stretch"
+                            my={-2}
+                            display="flex"
+                            w={{
+                              base: `min(${depth}rem, 38%)`,
+                              md: `min(${depth * 1.5}rem, 42%)`,
+                            }}
+                          >
+                            {treePositions.get(String(c.id))?.map((isLast, index, branches) => {
+                              const isCurrent = index === branches.length - 1;
+                              return (
+                                <Box key={index} position="relative" flex="1" minW={0}>
+                                  {(isCurrent || !isLast) && (
+                                    <Box
+                                      position="absolute"
+                                      left="50%"
+                                      top={0}
+                                      bottom={isCurrent && isLast ? "50%" : 0}
+                                      borderLeftWidth="1px"
+                                      borderColor="gray.300"
+                                    />
+                                  )}
+                                  {isCurrent && (
+                                    <Box
+                                      position="absolute"
+                                      left="50%"
+                                      right={0}
+                                      top="50%"
+                                      borderTopWidth="1px"
+                                      borderColor="gray.300"
+                                    />
+                                  )}
+                                </Box>
+                              );
+                            })}
+                          </Box>
+                        )}
                         {hasChildren ? (
                           <IconButton
                             variant="ghost"
                             size="sm"
+                            flexShrink={0}
                             aria-label={
                               (expanded ? "Recolher " : "Expandir ") + c.name
                             }
@@ -351,9 +405,7 @@ export default function Categories() {
                             onClick={() => toggle(c.id)}
                           />
                         ) : (
-                          <Box w={8} flexShrink={0} color="gray.400" pl={2}>
-                            <FiFolder />
-                          </Box>
+                          <Box w={8} flexShrink={0} aria-hidden="true" />
                         )}
                         <Text
                           flex={1}
@@ -365,6 +417,7 @@ export default function Categories() {
                         </Text>
                         <IconButton
                           variant="ghost"
+                          flexShrink={0}
                           colorScheme="brand"
                           aria-label={"Adicionar em " + c.name}
                           isDisabled={!!draft || busy}
@@ -375,6 +428,7 @@ export default function Categories() {
                           <MenuButton
                             as={IconButton}
                             variant="ghost"
+                            flexShrink={0}
                             aria-label={"Opções de " + c.name}
                             icon={<FiMoreHorizontal />}
                             isDisabled={!!draft || busy}
@@ -411,7 +465,13 @@ export default function Categories() {
                         </Menu>
                       </Flex>
                       {active && (
-                        <Box ml={{ base: 2, md: 6 }} mb={2}>
+                        <Box
+                          ml={{
+                            base: `min(${depth}rem, 38%)`,
+                            md: `min(${depth * 1.5}rem, 42%)`,
+                          }}
+                          mb={2}
+                        >
                           {editor}
                         </Box>
                       )}

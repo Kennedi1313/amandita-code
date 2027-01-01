@@ -33,6 +33,7 @@ export type HomeProps = {
   products: Product[];
   category: string;
   itemsCount: number;
+  priceRange?: import("@/lib/priceFilter").PriceRange | null;
 };
 
 export type CartDetails = {

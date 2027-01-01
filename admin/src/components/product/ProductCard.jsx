@@ -52,6 +52,7 @@ export default function CardWithImage({
   lengthCm,
   fetchProducts,
   published = true,
+  shippingMeasuresRequired = false,
 }) {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const cancelRef = useRef();
@@ -86,6 +87,8 @@ export default function CardWithImage({
   return (
     <Box
       w="full"
+      display="flex"
+      flexDirection="column"
       bg="white"
       border="1px solid"
       borderColor="gray.100"
@@ -105,7 +108,7 @@ export default function CardWithImage({
         published={published}
       />
 
-      <Stack spacing={3} p={3} minH="170px">
+      <Flex direction="column" gap={2} p={3} flex={1}>
         <ProductDetails
           name={name}
           price={price}
@@ -113,30 +116,39 @@ export default function CardWithImage({
           quantity={quantity}
         />
 
-        <ActionButtons
-          id={id}
-          name={name}
-          originalPrice={originalPrice}
-          price={price}
-          category={category}
-          quantity={quantity}
-          promo={promo}
-          description={description}
-          weightKg={weightKg}
-          widthCm={widthCm}
-          heightCm={heightCm}
-          lengthCm={lengthCm}
-          onOpen={onOpen}
-          variations={variations}
-          fetchProducts={fetchProducts}
-          isOpen={isOpen}
-          onClose={onClose}
-          cancelRef={cancelRef}
-          published={published}
-          isPublicationUpdating={isPublicationUpdating}
-          onTogglePublication={togglePublication}
-        />
-      </Stack>
+        {shippingMeasuresRequired && published &&
+          [weightKg, widthCm, heightCm, lengthCm].some((value) => !(Number(value) > 0)) && (
+            <Text fontSize="xs" fontWeight="medium" color="orange.700">
+              Falta peso ou medida para envio
+            </Text>
+          )}
+
+        <Box mt="auto">
+          <ActionButtons
+            id={id}
+            name={name}
+            originalPrice={originalPrice}
+            price={price}
+            category={category}
+            quantity={quantity}
+            promo={promo}
+            description={description}
+            weightKg={weightKg}
+            widthCm={widthCm}
+            heightCm={heightCm}
+            lengthCm={lengthCm}
+            onOpen={onOpen}
+            variations={variations}
+            fetchProducts={fetchProducts}
+            isOpen={isOpen}
+            onClose={onClose}
+            cancelRef={cancelRef}
+            published={published}
+            isPublicationUpdating={isPublicationUpdating}
+            onTogglePublication={togglePublication}
+          />
+        </Box>
+      </Flex>
     </Box>
   );
 }

@@ -57,6 +57,7 @@ class MercadoPagoCheckoutServiceTest {
         store.setDomain("https://loja.example.com");
         store.setPlan(StorePlan.COMPLETE);
         store.setMpAccessToken("connected");
+        store.setMercadoPagoEnabled(true);
         when(storeDao.findById(7L)).thenReturn(Optional.of(store));
 
         Product product = new Product();
@@ -120,6 +121,7 @@ class MercadoPagoCheckoutServiceTest {
         store.setDomain("https://loja.example.com");
         store.setPlan(StorePlan.COMPLETE);
         store.setMpAccessToken("connected");
+        store.setMercadoPagoEnabled(true);
         when(storeDao.findById(7L)).thenReturn(Optional.of(store));
 
         Product product = new Product();

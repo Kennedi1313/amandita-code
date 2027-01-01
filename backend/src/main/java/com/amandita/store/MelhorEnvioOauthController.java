@@ -143,6 +143,9 @@ public class MelhorEnvioOauthController {
                 String accessToken = json.getString("access_token");
                 String refreshToken = json.getString("refresh_token");
 
+                if (StringUtils.isBlank(store.getMelhorEnvioAccessToken())) {
+                    store.setMelhorEnvioEnabled(true);
+                }
                 store.setMelhorEnvioAccessToken(accessToken);
                 store.setMelhorEnvioRefreshToken(refreshToken);
                 store.setMelhorEnvioCompanyId(null);
@@ -413,20 +416,36 @@ public class MelhorEnvioOauthController {
         Store store = storeDao.findById(storeId)
                 .orElseThrow(() -> new IllegalArgumentException("Loja não identificada"));
         if (store.getPlan() != StorePlan.COMPLETE) {
-            throw new IllegalStateException("O Melhor Envio está disponível apenas no plano Completo.");
+            return unavailableQuote();
+        }
+        if (!store.isMelhorEnvioEnabled()) {
+            return unavailableQuote();
         }
         if (StringUtils.isBlank(store.getMelhorEnvioAccessToken())) {
-            throw new IllegalStateException("Melhor Envio ainda não foi conectado nesta loja.");
+            return unavailableQuote();
         }
 
-        String fingerprint = MelhorEnvioQuoteFingerprint.create(quote.items(), storeId, productDao);
         String destinationZip = quote.destinationZip() == null ? "" : quote.destinationZip().replaceAll("\\D", "");
         if (!destinationZip.matches("\\d{8}")) throw new IllegalArgumentException("Informe um CEP válido.");
+        String fingerprint;
+        try {
+            fingerprint = MelhorEnvioQuoteFingerprint.create(quote.items(), storeId, productDao);
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            // Product setup belongs in the merchant panel, never in the storefront response.
+            System.err.println("Cotação indisponível: " + exception.getMessage());
+            return unavailableQuote();
+        }
         PickupAddress origin = store.getMelhorEnvioOriginAddress();
         if (origin == null || origin.zip() == null || !origin.zip().replaceAll("\\D", "").matches("\\d{8}")) {
-            throw new IllegalStateException("A loja ainda não configurou um endereço de postagem válido no Melhor Envio.");
+            return unavailableQuote();
         }
-        JSONObject payload = buildQuotePayload(quote.items(), storeId, origin.zip(), destinationZip);
+        JSONObject payload;
+        try {
+            payload = buildQuotePayload(quote.items(), storeId, origin.zip(), destinationZip);
+        } catch (RuntimeException exception) {
+            System.err.println("Não foi possível preparar a cotação: " + exception.getClass().getSimpleName());
+            return unavailableQuote();
+        }
         okhttp3.RequestBody body = okhttp3.RequestBody.create(payload.toString(), MediaType.parse("application/json"));
         Request quoteRequest = new Request.Builder()
                 .url(apiBaseUrl() + "/api/v2/me/shipment/calculate")
@@ -456,7 +475,11 @@ public class MelhorEnvioOauthController {
             String responseBody = response.body() == null ? "{}" : response.body().string();
             return quoteResponse(response.code(), responseBody, storeId, destinationZip, fingerprint);
         } catch (IOException exception) {
-            throw new RuntimeException("Falha ao consultar o Melhor Envio", exception);
+            System.err.println("Falha ao consultar o provedor de frete: " + exception.getClass().getSimpleName());
+            return unavailableQuote();
+        } catch (RuntimeException exception) {
+            System.err.println("Resposta de frete inválida: " + exception.getClass().getSimpleName());
+            return unavailableQuote();
         }
     }
 
@@ -471,7 +494,7 @@ public class MelhorEnvioOauthController {
             Integer promo = product.getPromo();
             if (item.getVariationId() != null) {
                 ProductVariation variation = product.getVariations().stream()
-                        .filter(candidate -> item.getVariationId().equals(candidate.getId())).findFirst().orElseThrow();
+                        .filter(candidate -> !candidate.isArchived() && item.getVariationId().equals(candidate.getId())).findFirst().orElseThrow();
                 price = variation.getPrice();
                 promo = variation.getPromo();
             }
@@ -493,7 +516,7 @@ public class MelhorEnvioOauthController {
             Product product = productDao.selectProductByIdAndStore(item.getProductId(), storeId).orElseThrow();
             int price = product.getPrice(); Integer promo = product.getPromo();
             if (item.getVariationId() != null) {
-                ProductVariation variation = product.getVariations().stream().filter(v -> item.getVariationId().equals(v.getId())).findFirst().orElseThrow();
+                ProductVariation variation = product.getVariations().stream().filter(v -> !v.isArchived() && item.getVariationId().equals(v.getId())).findFirst().orElseThrow();
                 price = variation.getPrice(); promo = variation.getPromo();
             }
             int finalPrice = promo == null || promo <= 0 ? price : BigDecimal.valueOf(price).multiply(BigDecimal.valueOf(100L-promo)).divide(BigDecimal.valueOf(100),0,RoundingMode.HALF_UP).intValue();
@@ -502,8 +525,9 @@ public class MelhorEnvioOauthController {
     }
 
     private ResponseEntity<String> quoteResponse(int status, String body, Long storeId, String zip, String fingerprint) {
-        if (status < 200 || status >= 300) return ResponseEntity.status(status).body(body);
+        if (status < 200 || status >= 300) return unavailableQuote();
         JSONArray quotes = responseArray(body, "quotes");
+        JSONArray publicQuotes = new JSONArray();
         for (int i = 0; i < quotes.length(); i++) {
             JSONObject quote = quotes.optJSONObject(i);
             if (quote == null || quote.has("error") || !quote.has("id")) continue;
@@ -513,10 +537,25 @@ public class MelhorEnvioOauthController {
                 String token = jwtUtil.issueToken("melhor-envio-checkout-quote", Map.of("storeId", storeId,
                         "quoteId", String.valueOf(quote.get("id")), "quoteFeeCents", feeCents,
                         "destinationZip", zip, "cartFingerprint", fingerprint), Duration.ofMinutes(20));
-                quote.put("kiziQuoteToken", token);
+                JSONObject publicQuote = new JSONObject();
+                for (String field : List.of("id", "name", "price", "custom_price", "delivery_time", "delivery_range")) {
+                    if (quote.has(field) && !quote.isNull(field)) publicQuote.put(field, quote.get(field));
+                }
+                JSONObject company = quote.optJSONObject("company");
+                if (company != null && company.has("name")) {
+                    publicQuote.put("company", new JSONObject().put("name", company.opt("name")));
+                }
+                publicQuote.put("kiziQuoteToken", token);
+                publicQuotes.put(publicQuote);
             } catch (RuntimeException ignored) { }
         }
-        return ResponseEntity.ok(quotes.toString());
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(publicQuotes.toString());
+    }
+
+    private ResponseEntity<String> unavailableQuote() {
+        return ResponseEntity.status(503).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body("{\"code\":\"SHIPPING_UNAVAILABLE\",\"message\":\"Não foi possível calcular a entrega agora.\"}");
     }
 
     @PostMapping("/sales/{saleId}/label")

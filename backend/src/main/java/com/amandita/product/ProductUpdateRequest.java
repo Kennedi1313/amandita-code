@@ -12,6 +12,7 @@ public record ProductUpdateRequest(
         String category,
         Integer promo,
         List<String> imagesToDelete,
+        List<String> imageOrder,
         List<ProductVariationDTO> variations,
         java.math.BigDecimal weightKg,
         Integer widthCm,

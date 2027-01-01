@@ -163,16 +163,16 @@ public class AsaasCheckoutService {
             sale.setGuestPhone(guest.phone().replaceAll("\\D", ""));
             sale.setGuestCpf(guest.cpf().replaceAll("\\D", ""));
             sale.setGuestAccessTokenHash(hashGuestAccessToken(guestAccessToken));
-            GuestShippingAddress address = saleRequest.getGuestShippingAddress();
-            if (address != null) {
-                sale.setShippingZip(address.zip().replaceAll("\\D", ""));
-                sale.setShippingAddressStreet(address.street().trim());
-                sale.setShippingAddressNumber(address.number());
-                sale.setShippingAddressDistrict(address.district().trim());
-                sale.setShippingAddressCity(address.city().trim());
-                sale.setShippingAddressState(address.state().trim().toUpperCase(java.util.Locale.ROOT));
-                sale.setShippingAddressReference(StringUtils.trimToNull(address.reference()));
-            }
+        }
+        GuestShippingAddress address = saleRequest.getGuestShippingAddress();
+        if (address != null && Boolean.TRUE.equals(sale.getShipment())) {
+            sale.setShippingZip(address.zip().replaceAll("\\D", ""));
+            sale.setShippingAddressStreet(address.street().trim());
+            sale.setShippingAddressNumber(address.number());
+            sale.setShippingAddressDistrict(address.district().trim());
+            sale.setShippingAddressCity(address.city().trim());
+            sale.setShippingAddressState(address.state().trim().toUpperCase(java.util.Locale.ROOT));
+            sale.setShippingAddressReference(StringUtils.trimToNull(address.reference()));
         }
         return saleDao.insertSale(sale);
     }
@@ -274,7 +274,7 @@ public class AsaasCheckoutService {
 
             if (itemRequest.getVariationId() != null) {
                 variation = product.getVariations().stream()
-                        .filter(item -> itemRequest.getVariationId().equals(item.getId()))
+                        .filter(item -> !item.isArchived() && itemRequest.getVariationId().equals(item.getId()))
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Variação não encontrada: " + itemRequest.getVariationId()));
                 unitPrice = variation.getPrice();
@@ -302,11 +302,12 @@ public class AsaasCheckoutService {
                         saleRequest.getShippingFee() == null ? 0 : saleRequest.getShippingFee().intValue(), store));
         boolean guestDelivery = "local_delivery".equals(requestedMethod)
                 || requestedMethod.startsWith("melhor_envio:");
-        if (customer == null && guestDelivery) {
+        if (guestDelivery && (customer == null || saleRequest.getGuestShippingAddress() != null)) {
             validateGuestShippingAddress(saleRequest.getGuestShippingAddress(), saleRequest.getShippingZip());
         }
 
-        if ("local_delivery".equals(requestedMethod) && customer != null) {
+        if ("local_delivery".equals(requestedMethod) && customer != null
+                && saleRequest.getGuestShippingAddress() == null) {
             String requestedZip = saleRequest.getShippingZip() == null ? "" : saleRequest.getShippingZip().replaceAll("\\D", "");
             boolean belongsToCustomer = customer.getAddresses() != null && customer.getAddresses().stream()
                     .anyMatch(saved -> saved.getZip() != null && requestedZip.equals(saved.getZip().replaceAll("\\D", "")));
@@ -372,7 +373,7 @@ public class AsaasCheckoutService {
         }
 
         if (shippingMethod.startsWith("melhor_envio:")) {
-            if (store.getPlan() != StorePlan.COMPLETE || StringUtils.isBlank(store.getMelhorEnvioAccessToken())) {
+            if (!store.isMelhorEnvioAvailable()) {
                 throw new IllegalArgumentException("O Melhor Envio não está disponível para esta loja.");
             }
             if (StringUtils.isBlank(saleRequest.getShippingZip())) {

@@ -86,7 +86,7 @@ export default function GuestReview({ saleId, token, item }: Props) {
           <button
             type="submit"
             disabled={sending}
-            className="min-h-12 w-full rounded-lg bg-gray-950 px-4 font-semibold text-white disabled:opacity-60"
+            className="min-h-12 w-full rounded-lg bg-primary px-4 font-semibold text-white disabled:opacity-60"
           >
             {sending ? "Enviando…" : "Enviar avaliação"}
           </button>

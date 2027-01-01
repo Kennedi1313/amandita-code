@@ -164,6 +164,20 @@ public class StoreController {
             store.setPickupAddress(updateRequest.pickupAddress());
         }
         if (store.getPlan() == StorePlan.COMPLETE) {
+            if (updateRequest.mercadoPagoEnabled() != null) {
+                if (updateRequest.mercadoPagoEnabled()
+                        && org.apache.commons.lang3.StringUtils.isBlank(store.getMpAccessToken())) {
+                    throw new IllegalArgumentException("Conecte o Mercado Pago antes de ativar os recebimentos.");
+                }
+                store.setMercadoPagoEnabled(updateRequest.mercadoPagoEnabled());
+            }
+            if (updateRequest.melhorEnvioEnabled() != null) {
+                if (updateRequest.melhorEnvioEnabled()
+                        && org.apache.commons.lang3.StringUtils.isBlank(store.getMelhorEnvioAccessToken())) {
+                    throw new IllegalArgumentException("Conecte o Melhor Envio antes de ativar o frete.");
+                }
+                store.setMelhorEnvioEnabled(updateRequest.melhorEnvioEnabled());
+            }
             store.setLocalDeliveryEnabled(updateRequest.localDeliveryEnabled() != null && updateRequest.localDeliveryEnabled());
             store.setLocalDeliveryFee(Math.max(updateRequest.localDeliveryFee() == null ? 0 : updateRequest.localDeliveryFee(), 0));
             store.setFreeShippingMinAmount(Math.max(updateRequest.freeShippingMinAmount() == null ? 0 : updateRequest.freeShippingMinAmount(), 0));

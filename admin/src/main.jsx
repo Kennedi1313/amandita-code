@@ -11,6 +11,7 @@ import ProtectedRoute from "./components/shared/ProtectedRoute.jsx";
 import "./index.css";
 import { FavoritesProvider } from "./hooks/use-shopping-favorites.jsx";
 import { PaginationProvider } from "./components/context/PaginationContext.jsx";
+import { panelTheme } from "./theme/panelTheme.js";
 
 const Customer = lazy(() => import("./Customer.jsx"));
 const Home = lazy(() => import("./Home.jsx"));
@@ -30,54 +31,8 @@ const withLoadingFallback = (element) => (
 );
 
 
-const theme = extendTheme({
-  colors: {
-    brand: {
-      50: "#f0f7e8",
-      100: "#e4f2d5",
-      200: "#cce7ad",
-      300: "#a6d36c",
-      400: "#81c44c",
-      500: "#327449",
-      600: "#1f633c",
-      700: "#174b31",
-      800: "#103d2b",
-      900: "#082f1e",
-    },
-  },
-  fonts: {
-    heading: "Inter, ui-sans-serif, system-ui, sans-serif",
-    body: "Inter, ui-sans-serif, system-ui, sans-serif",
-  },
-  styles: {
-    global: {
-      body: {
-        bg: "gray.50",
-        color: "gray.800",
-      },
-      "::selection": {
-        bg: "brand.100",
-      },
-    },
-  },
-  components: {
-    Button: {
-      baseStyle: {
-        borderRadius: "lg",
-        fontWeight: "semibold",
-        transition: "all 160ms ease",
-      },
-      defaultProps: {
-        colorScheme: "brand",
-      },
-    },
-    Input: {
-      defaultProps: {
-        focusBorderColor: "brand.500",
-      },
-    },
-  },
-});
+const theme = extendTheme(panelTheme);
+
 
 const router = createBrowserRouter([
   {

@@ -73,6 +73,8 @@ const Profile = () => {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingStore, setDeletingStore] = useState(false);
+  const hasChanges = JSON.stringify(profile) !== JSON.stringify(initialProfile) ||
+    JSON.stringify(address) !== JSON.stringify(initialAddress);
   const { logOut } = useAuth();
 
   useEffect(() => {
@@ -444,6 +446,7 @@ const Profile = () => {
                     colorScheme="brand"
                     color="white"
                     isLoading={saving}
+                    isDisabled={loading || uploading || !hasChanges}
                     flexShrink={0}
                     width={{ base: "full", sm: "auto" }}
                   >

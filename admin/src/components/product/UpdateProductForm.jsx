@@ -1,3 +1,5 @@
+import ProductFormFooter from "./ProductFormFooter.jsx";
+import PriceSummary from "./PriceSummary.jsx";
 import { photoErrorMessage } from "../../services/photos.js";
 import { FormikProvider, useFormik } from "formik";
 import * as Yup from "yup";
@@ -12,6 +14,7 @@ import {
 } from "@chakra-ui/react";
 import {
   getProductImagesById,
+  getSavedProduct,
   updateProduct,
 } from "../../services/product-client.js";
 import {
@@ -23,7 +26,7 @@ import { getCategories } from "../../services/client.js";
 import { FiSave } from "react-icons/fi";
 import PriceInput from "./PriceInput.jsx";
 import MyTextInput from "./MyTextInput.jsx";
-import MySelectInput from "./MySelectInput.jsx";
+
 import MyDropzone from "./MyDropZone.jsx";
 import ProductVariationEditor, {
   prepareSimpleVariationsForSave,
@@ -35,16 +38,10 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
   const [existingImages, setExistingImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
   const [imagesToDelete, setImagesToDelete] = useState([]);
+  const [imageOrder, setImageOrder] = useState(null);
   const [preparing, setPreparing] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [variationData, setVariationData] = useState([]);
   const appliedCategoryRef = useRef(initialValues.category || "");
-  const [productType, setProductType] = useState(
-    initialValues.variations && initialValues.variations.length > 0
-      ? "variable"
-      : "single",
-  );
-
   const priceToCents = (value) =>
     Number(String(value || "").replace(/\D/g, ""));
 
@@ -116,16 +113,8 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
     };
   }, [productId, reloadImages]);
 
-  useEffect(() => {
-    if (!initialValues?.variations || initialValues.variations.length === 0) {
-      setVariationData([]);
-      return;
-    }
-    setVariationData(initialValues.variations);
-  }, [initialValues]);
-
   const formik = useFormik({
-    initialValues,
+    initialValues: { ...initialValues, variations: initialValues.variations ?? [] },
     validationSchema: Yup.object({
       name: Yup.string()
         .trim()
@@ -133,7 +122,7 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
         .required("Obrigatório"),
       category: Yup.string().required("Obrigatório"),
     }),
-    onSubmit: async (updatedProduct, { setSubmitting }) => {
+    onSubmit: async (updatedProduct, { setSubmitting, resetForm }) => {
       if (preparing || imageStatus !== "ready") {
         setSubmitting(false);
         return;
@@ -165,6 +154,7 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
           quantity: Number(updatedProduct.quantity || 0),
           category: updatedProduct.category,
           imagesToDelete: imagesToDelete,
+          imageOrder,
           variations: finalVariations,
           weightKg: updatedProduct.weightKg || null,
           widthCm: updatedProduct.widthCm || null,
@@ -186,6 +176,15 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
         });
 
         await updateProduct(productId, formData);
+        // Newly created variations receive their permanent IDs on the server.
+        const saved = await getSavedProduct(productId).catch(() => null);
+        resetForm({
+          values: {
+            ...updatedProduct,
+            name: productData.name,
+            variations: saved?.variations ?? finalVariations,
+          },
+        });
 
         successNotification(
           "Produto atualizado",
@@ -194,6 +193,7 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
         fetchProducts();
         setNewImages([]);
         setImagesToDelete([]);
+        setImageOrder(null);
         setImageStatus("loading");
         setReloadImages((value) => value + 1);
       } catch (err) {
@@ -209,6 +209,9 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
     },
   });
 
+  const variationData = formik.values.variations;
+  const productType = variationData.length ? "variable" : "single";
+
   useEffect(() => {
     const selectedCategory = categories.find(
       (category) => category.path.split("/").pop() === formik.values.category,
@@ -223,10 +226,6 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
       formik.setFieldValue(field, selectedCategory[field] ?? "");
     });
   }, [categories, formik.values.category]);
-
-  useEffect(() => {
-    formik.setFieldValue("variations", variationData);
-  }, [variationData]);
 
   return (
     <FormikProvider value={formik}>
@@ -248,6 +247,8 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
           </Stack>
         ) : (
           <MyDropzone
+            key={reloadImages}
+            onOrderChange={setImageOrder}
             existingImages={existingImages}
             setExistingImages={setExistingImages}
             newImages={newImages}
@@ -260,8 +261,8 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
         )}
       </VStack>
 
-      <form onSubmit={formik.handleSubmit}>
-        <Stack spacing={"3rem"}>
+      <form id="update-product-form" onSubmit={formik.handleSubmit}>
+        <Stack as="fieldset" disabled={formik.isSubmitting} minW={0} spacing={"3rem"}>
           {/* CAMPOS BÁSICOS */}
           <Stack p={4} border="1px solid #eee" borderRadius="md">
             <MyTextInput
@@ -297,24 +298,6 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
           {/* VARIAÇÕES */}
           <Stack marginBottom={"3rem"}>
             <Stack p={4} border="1px solid #eee" borderRadius="md">
-              <MySelectInput
-                label="Variações"
-                name="productType"
-                borderColor="#e4f2d5"
-                focusBorderColor="#1f633c"
-                mb={5}
-                value={productType}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setProductType(value);
-                }}
-              >
-                <option value="single">Produto único</option>
-                <option value="variable">
-                  Com opções de tamanho, cor ou sabor
-                </option>
-              </MySelectInput>
-
               {productType === "single" && (
                 <>
                   <PriceInput
@@ -336,6 +319,10 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
                     placeholder="0"
                   />
 
+                  <PriceSummary
+                    price={formik.values.price}
+                    promo={formik.values.promo}
+                  />
                   <MyTextInput
                     label="Quantidade em estoque"
                     name="quantity"
@@ -348,12 +335,13 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
                 </>
               )}
 
-              {productType === "variable" && (
-                <ProductVariationEditor
-                  value={variationData}
-                  onChange={setVariationData}
-                />
-              )}
+              <ProductVariationEditor
+                value={variationData}
+                initialPrice={formik.values.price}
+                initialPromo={formik.values.promo}
+                key={reloadImages}
+                onChange={(rows) => formik.setFieldValue("variations", rows, false)}
+              />
             </Stack>
           </Stack>
 
@@ -400,18 +388,17 @@ const UpdateProductForm = ({ fetchProducts, initialValues, productId }) => {
               {saveError}
             </Text>
           )}
-          <Button
-            colorScheme="brand"
-            marginTop="3rem"
-            padding="1.5rem"
-            type="submit"
-            leftIcon={<FiSave />}
-            isLoading={formik.isSubmitting}
-            loadingText="Salvando produto…"
-            isDisabled={preparing || imageStatus !== "ready"}
-          >
-            Salvar alterações
-          </Button>
+          <ProductFormFooter
+            productId={productId}
+            dirty={
+              formik.dirty ||
+              newImages.length > 0 ||
+              imagesToDelete.length > 0 ||
+              imageOrder !== null
+            }
+            busy={formik.isSubmitting}
+            disabled={preparing || imageStatus !== "ready"}
+          />
         </Stack>
       </form>
     </FormikProvider>

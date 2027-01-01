@@ -110,11 +110,11 @@ public class SaleCancellationService {
                         "CHECKOUT_PENDING".equals(sale.getMelhorEnvioOperationStatus()))) {
                     throw new IllegalArgumentException("Finalize a emissão da etiqueta antes de cancelar.");
                 }
-                String label = sale.getMelhorEnvioShipmentId() == null ? "NONE"
-                        : shipping.cancelUnposted(sale, false);
                 if (restock && sale.isStockDecremented()) {
                     for (SaleItem item : sale.getSaleItems()) restore(store, item);
                 }
+                String label = sale.getMelhorEnvioShipmentId() == null ? "NONE"
+                        : shipping.cancelUnposted(sale, false);
                 sale.setMelhorEnvioLabelUrl(null);
                 sale.completeManualCancellation(restock, label);
                 return Result.from(sale);
@@ -309,15 +309,30 @@ public class SaleCancellationService {
     }
 
     private void restore(Long store, SaleItem item) {
-        int rows = item.getVariation() != null
-                ? db.update("""
+        var productId = item.getProduct().getId();
+        int rows = 0;
+        if (item.getVariation() != null) {
+            rows = db.update("""
                     UPDATE product_variation v SET quantity = v.quantity + ?
                     FROM product p WHERE v.id = ? AND p.id = v.product_id
-                    AND p.id = ? AND p.store_id = ?
-                    """, item.getQuantity(), item.getVariation().getId(), item.getProduct().getId(), store)
-                : db.update("UPDATE product SET quantity = quantity + ? WHERE id = ? AND store_id = ?",
-                        item.getQuantity(), item.getProduct().getId(), store);
-        if (rows != 1) throw new IllegalStateException("Estoque não localizado.");
+                    AND p.id = ? AND p.store_id = ? AND coalesce(v.display_order, 0) >= 0
+                    """, item.getQuantity(), item.getVariation().getId(), productId, store);
+        }
+        // A former variation can return to base stock only if the product is now simple.
+        if (rows == 0) {
+            rows = db.update("""
+                    UPDATE product p SET quantity = p.quantity + ?
+                    WHERE p.id = ? AND p.store_id = ?
+                    AND NOT EXISTS (
+                        SELECT 1 FROM product_variation v
+                        WHERE v.product_id = p.id AND coalesce(v.display_order, 0) >= 0
+                    )
+                    """, item.getQuantity(), productId, store);
+        }
+        if (rows != 1) {
+            throw new IllegalArgumentException(
+                    "As opções do produto mudaram. Cancele sem repor e ajuste o estoque manualmente.");
+        }
     }
 
     // Only reconcile shipping labels. Financial refunds are handled by the seller.

@@ -46,11 +46,11 @@ public class LocalDeliveryService {
             return unavailable("Esta loja não oferece entrega local.");
         }
         if (StringUtils.isBlank(store.getShippingOriginZip())) {
-            return unavailable("A loja ainda não configurou o CEP de origem.");
+            return unavailable("Não foi possível calcular a entrega para este CEP.");
         }
         List<DeliveryDistanceRange> ranges = store.getDeliveryDistanceRanges();
         if (ranges == null || ranges.isEmpty()) {
-            return unavailable("A loja ainda não configurou as faixas de entrega.");
+            return unavailable("Não foi possível calcular a entrega para este CEP.");
         }
 
         Coordinates origin = coordinatesFor(store.getShippingOriginZip());

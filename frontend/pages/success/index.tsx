@@ -1,7 +1,10 @@
+import OrderSteps from "@/components/orderSteps";
 import ShipmentTracking from "@/components/shipmentTracking";
 import GuestReview, { type ReviewItem } from "@/components/guestReview";
 import OrderReceipt, { dispatchLabel } from "@/components/orderReceipt";
-import OrderCancellationRequest from "@/components/orderCancellationRequest";
+import OrderCancellationRequest, {
+  CancellationPending,
+} from "@/components/orderCancellationRequest";
 import { consumeCheckoutCart } from "@/lib/checkout-cart";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
@@ -11,8 +14,8 @@ import {
   FiAlertCircle,
   FiCheckCircle,
   FiCopy,
-  FiPackage,
-  FiShoppingBag,
+  FiClock,
+  FiRefreshCw,
 } from "react-icons/fi";
 import { useShoppingCart } from "@/hooks/use-shopping-cart";
 import {
@@ -33,6 +36,7 @@ const Success = () => {
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [receiptConfirmed, setReceiptConfirmed] = useState(false);
   const [cancellationRequested, setCancellationRequested] = useState(false);
+  const [cancellationDeclined, setCancellationDeclined] = useState(false);
   const [lookupFailed, setLookupFailed] = useState(false);
   const supportedProvider =
     router.query.provider === "mercadopago" ||
@@ -81,7 +85,12 @@ const Success = () => {
             setTrackingCode(response.data?.trackingCode);
             setItems(response.data?.items ?? []);
             setRefunded(response.data?.refunded === true);
-            setCancellationRequested(response.data?.cancellationRequested === true);
+            setCancellationDeclined(
+              response.data?.cancellationDeclined === true,
+            );
+            setCancellationRequested(
+              response.data?.cancellationRequested === true,
+            );
             setSaleStatus(status);
           }
           if (
@@ -158,10 +167,46 @@ const Success = () => {
     );
   }
 
+  if (
+    cancellationRequested &&
+    ["APROVADO", "PREPARANDO"].includes(saleStatus)
+  ) {
+    return (
+      <main className="store-card mx-auto my-32 max-w-lg px-6 py-10 text-center">
+        <Head>
+          <meta name="referrer" content="no-referrer" />
+          <meta name="robots" content="noindex,nofollow" />
+        </Head>
+        <h1 className="mb-5 text-2xl font-semibold">Pedido #{saleId}</h1>
+        <CancellationPending />
+        <button
+          type="button"
+          className="mt-6 min-h-12 w-full rounded-lg bg-black-1000 px-4 font-semibold text-white"
+          onClick={() => router.reload()}
+        >
+          Atualizar pedido
+        </button>
+        {isGuestOrder ? (
+          <button
+            type="button"
+            className="mt-2 min-h-12 px-4 text-sm font-medium"
+            onClick={copyTrackingLink}
+          >
+            {linkCopied ? "Link copiado" : "Copiar link do pedido"}
+          </button>
+        ) : (
+          <Link href="/sales" className="mt-4 block text-sm font-medium">
+            Minhas compras
+          </Link>
+        )}
+      </main>
+    );
+  }
+
   if (saleStatus === "CANCELANDO" || saleStatus === "CANCELADO") {
     const pending = saleStatus === "CANCELANDO";
     return (
-      <main className="mx-auto my-28 max-w-md px-5 py-10 text-center">
+      <main className="store-card mx-auto my-32 max-w-lg px-6 py-10 text-center">
         <Head>
           <meta name="robots" content="noindex,nofollow" />
         </Head>
@@ -173,6 +218,11 @@ const Success = () => {
           <p>
             O Mercado Pago confirmou o estorno. O prazo para receber depende da
             forma de pagamento.
+          </p>
+        )}
+        {!pending && !refunded && (
+          <p className="mt-3 text-sm text-gray-600">
+            Se já pagou, consulte a loja sobre o reembolso.
           </p>
         )}
         {pending && (
@@ -200,9 +250,9 @@ const Success = () => {
           ? "Confira com a loja o horário de retirada."
           : "Aguarde a chegada do pedido.",
       ENTREGUE: "Recebimento confirmado. Obrigado pela compra!",
-    }[saleStatus] || "Aguarde a resposta do banco. Não faça um novo pagamento.";
+    }[saleStatus] || "Estamos consultando o banco. Não pague novamente.";
 
-  const copyTrackingLink = async () => {
+  async function copyTrackingLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
       setLinkCopied(true);
@@ -212,59 +262,56 @@ const Success = () => {
         window.location.href,
       );
     }
-  };
+  }
 
+  const title = paymentRejected
+    ? "Pagamento não aprovado"
+    : !orderConfirmed
+      ? "Aguardando pagamento"
+      : saleStatus === "ENVIADO"
+        ? dispatchLabel(method)
+        : saleStatus === "ENTREGUE"
+          ? "Pedido entregue"
+          : saleStatus === "PREPARANDO"
+            ? "Pedido em preparo"
+            : "Pedido confirmado";
+  const StatusIcon = paymentRejected
+    ? FiAlertCircle
+    : orderConfirmed
+      ? FiCheckCircle
+      : FiClock;
   return (
-    <main className="md:container xl:max-w-screen-xl mx-auto px-4 py-6 md:px-6 md:py-12 mt-16 md:mt-28 min-h-[70vh]">
+    <main className="mx-auto mt-16 min-h-[65vh] max-w-2xl px-4 py-8 md:mt-28 md:py-12">
       <Head>
+        <title>{title}</title>
         <meta name="referrer" content="no-referrer" />
         <meta name="robots" content="noindex,nofollow" />
       </Head>
-      <section className="rounded-md border border-gray-100 bg-white px-6 py-12 text-center shadow-sm">
+      <section className="store-card px-5 py-7 text-center sm:p-9">
         <div
-          className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${paymentRejected ? "bg-red-50 text-red-600" : orderConfirmed ? "bg-green-50 text-green-600" : "bg-amber-50 text-amber-600"}`}
+          className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${paymentRejected ? "bg-red-50 text-red-700" : orderConfirmed ? "bg-green-50 text-primary" : "bg-amber-50 text-amber-700"}`}
         >
-          {paymentRejected ? (
-            <FiAlertCircle className="h-7 w-7" />
-          ) : orderConfirmed ? (
-            <FiCheckCircle className="h-7 w-7" />
-          ) : (
-            <FiAlertCircle className="h-7 w-7" />
-          )}
+          <StatusIcon aria-hidden className="h-7 w-7" />
         </div>
-        <p
-          className={`mt-5 text-sm uppercase tracking-wide ${paymentRejected ? "text-red-700" : orderConfirmed ? "text-green-700" : "text-amber-700"}`}
+        <p className="mt-4 text-sm font-medium text-muted">Pedido #{saleId}</p>
+        <h1
+          role="status"
+          className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl"
         >
-          {paymentRejected
-            ? "Pagamento não aprovado"
-            : orderConfirmed
-              ? "Pedido confirmado"
-              : "Aguardando confirmação"}
-        </p>
-        <h1 className="mt-1 text-3xl md:text-4xl font-semibold text-gray-950">
-          {paymentRejected
-            ? "Não foi possível confirmar o pagamento"
-            : orderConfirmed
-              ? saleStatus === "PREPARANDO"
-                ? "Pedido em preparo"
-                : saleStatus === "ENVIADO"
-                  ? dispatchLabel(method)
-                  : saleStatus === "ENTREGUE"
-                    ? "Pedido entregue"
-                    : "Pedido confirmado"
-              : "Estamos confirmando seu pagamento"}
+          {title}
         </h1>
-        <p className="mx-auto mt-2 max-w-md text-gray-600">
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
           {paymentRejected
-            ? "O pedido permanece registrado, mas o pagamento não foi aprovado. Você pode tentar novamente ou falar com a loja."
+            ? "Confira os dados ou escolha outra forma de pagamento."
             : checkingTimedOut
-              ? isGuestOrder
-                ? "Ainda estamos aguardando a confirmação. Mantenha este link para consultar o pedido depois."
-                : "Ainda estamos aguardando a confirmação do pagamento. Você pode acompanhar o pedido em Minhas compras; a atualização acontece quando o banco confirmar."
+              ? "O banco ainda não confirmou o pagamento. Consulte este pedido antes de pagar de novo."
               : orderMessage}
         </p>
-
-        <p className="mt-2 font-semibold">Pedido #{saleId}</p>
+        {orderConfirmed && (
+          <div className="my-6 border-y border-line py-6">
+            <OrderSteps status={saleStatus} method={method} />
+          </div>
+        )}
         {["ENVIADO", "ENTREGUE"].includes(saleStatus) &&
           (trackingCode ? (
             <div className="mx-auto mt-4 max-w-md rounded-lg bg-blue-50 p-4 text-blue-950">
@@ -296,15 +343,6 @@ const Success = () => {
               ))}
             </section>
           )}
-        {["APROVADO", "PREPARANDO"].includes(saleStatus) && saleId && (
-          <OrderCancellationRequest
-            key={saleId}
-            saleId={saleId}
-            guestToken={guestToken}
-            requested={cancellationRequested}
-            onRequested={() => setCancellationRequested(true)}
-          />
-        )}
         {saleStatus === "ENVIADO" && saleId && (
           <OrderReceipt
             saleId={saleId}
@@ -316,71 +354,55 @@ const Success = () => {
             }}
           />
         )}
-        {!paymentRejected && saleStatus !== "ENTREGUE" && (
-          <button
-            type="button"
-            className="min-h-12 px-4 underline"
-            onClick={() => router.reload()}
-          >
-            Atualizar situação do pedido
-          </button>
-        )}
-        <div className="mx-auto mt-6 grid max-w-2xl grid-cols-1 gap-3 text-left md:grid-cols-2">
-          <div className="rounded-md border border-gray-100 bg-gray-50 p-4">
-            <FiPackage className="text-xl text-black-1000" />
-            <p className="mt-2 font-semibold text-gray-950">Próximo passo</p>
-            <p className="mt-1 text-sm text-gray-600">
-              {paymentRejected
-                ? "Confira o motivo da recusa antes de tentar novamente."
-                : saleStatus === "ENTREGUE"
-                  ? "Tudo certo! Guarde o número do pedido para falar com a loja."
-                  : "Quando receber os itens, confirme o recebimento nesta página."}
-            </p>
-          </div>
-          <div className="rounded-md border border-gray-100 bg-gray-50 p-4">
-            <FiShoppingBag className="text-xl text-black-1000" />
-            <p className="mt-2 font-semibold text-gray-950">Acompanhe</p>
-            <p className="mt-1 text-sm text-gray-600">
-              {isGuestOrder
-                ? "Guarde este link em segurança. Quem tiver acesso poderá confirmar o recebimento e avaliar a compra."
-                : "Status, produtos e detalhes ficam salvos em Minhas compras."}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-7 flex flex-col justify-center gap-2 sm:flex-row">
-          {isGuestOrder ? (
-            <button
-              type="button"
-              onClick={copyTrackingLink}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-black-1000 px-5 font-semibold text-white transition hover:opacity-90"
-            >
-              <FiCopy aria-hidden="true" />{" "}
-              {linkCopied ? "Link copiado" : "Copiar link seguro do pedido"}
-            </button>
+        <div className="mx-auto mt-6 grid max-w-sm gap-2">
+          {paymentRejected ? (
+            <Link href="/checkout" className="store-button-primary">
+              Tentar novamente
+            </Link>
+          ) : isGuestOrder ? (
+            <>
+              <p className="mb-1 text-sm text-muted">
+                Guarde este link privado para acompanhar a compra.
+              </p>
+              <button
+                type="button"
+                onClick={copyTrackingLink}
+                className="store-button-primary"
+              >
+                <FiCopy aria-hidden />{" "}
+                {linkCopied ? "Link copiado" : "Copiar link do pedido"}
+              </button>
+            </>
           ) : (
-            <Link
-              href="/sales"
-              className="inline-flex h-11 items-center justify-center rounded-md bg-black-1000 px-5 font-semibold text-white transition hover:opacity-90"
-            >
+            <Link href="/sales" className="store-button-primary">
               Ver minhas compras
             </Link>
           )}
-          {paymentRejected && (
-            <Link
-              href="/checkout"
-              className="inline-flex h-11 items-center justify-center rounded-md border border-gray-200 px-5 font-semibold text-gray-700 transition hover:border-gray-300"
+          {!paymentRejected && saleStatus !== "ENTREGUE" && (
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium hover:bg-canvas"
+              onClick={() => router.reload()}
             >
-              Tentar novamente
-            </Link>
+              <FiRefreshCw aria-hidden /> Atualizar pedido
+            </button>
           )}
           <Link
             href="/"
-            className="inline-flex h-11 items-center justify-center rounded-md border border-gray-200 px-5 font-semibold text-gray-700 transition hover:border-gray-300"
+            className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-muted hover:text-ink"
           >
             Continuar comprando
           </Link>
         </div>
+        {["APROVADO", "PREPARANDO"].includes(saleStatus) && saleId && (
+          <OrderCancellationRequest
+            key={saleId}
+            declined={cancellationDeclined}
+            saleId={saleId}
+            guestToken={guestToken}
+            onRequested={() => setCancellationRequested(true)}
+          />
+        )}
       </section>
     </main>
   );

@@ -98,6 +98,9 @@ public class MercadoPagoOAuthService {
         if (StringUtils.isAnyBlank(accessToken, refreshToken)) {
             throw new IllegalStateException("O Mercado Pago não retornou os tokens esperados.");
         }
+        if (StringUtils.isBlank(store.getMpAccessToken())) {
+            store.setMercadoPagoEnabled(true);
+        }
         store.setMpAccessToken(encryptToken(accessToken));
         store.setMpRefreshToken(encryptToken(refreshToken));
         storeDao.insertStore(store);
@@ -178,7 +181,9 @@ public class MercadoPagoOAuthService {
                     .timeout(Duration.ofSeconds(30))
                     .header("Authorization", "Bearer " + accessToken)
                     .header("Accept", "application/json");
-            if (payload != null) builder.header("Content-Type", "application/json");
+            if (payload != null || "POST".equals(method)) {
+                builder.header("Content-Type", "application/json");
+            }
             if (StringUtils.isNotBlank(idempotencyKey)) builder.header("X-Idempotency-Key", idempotencyKey);
             if ("GET".equals(method)) builder.GET();
             else builder.POST(payload == null

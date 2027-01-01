@@ -26,6 +26,31 @@ class StorePlanSettingsTest {
     );
 
     @Test
+    void connectedIntegrationsCanBeDisabledWithoutRemovingCredentials() {
+        Store store = new Store();
+        store.setId(5L);
+        store.setPlan(StorePlan.COMPLETE);
+        store.setMpAccessToken("test-payment-connection");
+        store.setMelhorEnvioAccessToken("test-shipping-connection");
+        store.setMercadoPagoEnabled(true);
+        store.setMelhorEnvioEnabled(true);
+        when(storeDao.findById(5L)).thenReturn(Optional.of(store));
+        when(storeDao.insertStore(store)).thenReturn(store);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute("storeId", 5L);
+        StoreUpdateRequest update = new StoreUpdateRequest(
+                "Loja", null, null, null, null, null, null, null, null,
+                false, null, false, 0, 0, "", "", List.of(), false, false);
+
+        controller.updateStoreInfo(update, request);
+
+        assertThat(store.isMercadoPagoAvailable()).isFalse();
+        assertThat(store.isMelhorEnvioAvailable()).isFalse();
+        assertThat(store.getMpAccessToken()).isEqualTo("test-payment-connection");
+        assertThat(store.getMelhorEnvioAccessToken()).isEqualTo("test-shipping-connection");
+    }
+
+    @Test
     void freePlanCannotStartMercadoPagoConnection() {
         Store store = new Store();
         store.setId(4L);

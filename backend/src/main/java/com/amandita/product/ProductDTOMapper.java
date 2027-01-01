@@ -13,18 +13,23 @@ public class ProductDTOMapper implements Function<Product, ProductDTO> {
     public ProductDTO apply(Product product) {
         List<String> imagesIds = product.getImages()
                 .stream()
+                .sorted(java.util.Comparator.comparing(ProductImage::getId))
                 .map(ProductImage::getImageId)
                 .toList();
 
+        List<ProductVariation> activeVariations = product.getVariations() == null
+                ? List.of()
+                : product.getVariations().stream().filter(variation -> !variation.isArchived()).toList();
+
         List<ProductVariationDTO> variationDTOs = product.getVariations() != null
-                ? product.getVariations().stream()
+                ? activeVariations.stream()
                 .map(this::toProductVariationDTO)
                 .toList()
                 : List.of();
 
         Integer visibleQuantity = variationDTOs.isEmpty()
-                ? product.getQuantity()
-                : product.getVariations().stream()
+                ? (product.getQuantity() == null ? 0 : product.getQuantity())
+                : activeVariations.stream()
                 .map(ProductVariation::getQuantity)
                 .filter(Objects::nonNull)
                 .mapToInt(Integer::intValue)

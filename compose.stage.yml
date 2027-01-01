@@ -1,0 +1,50 @@
+# Overlay exclusivo do projeto kizi-stage. Não herda as credenciais locais da API.
+services:
+  amandita-db:
+    container_name: kizi-stage-db
+    image: kizi-stage-db
+    ports: !reset []
+  amandita-api:
+    container_name: kizi-stage-api
+    ports: !override
+      - "127.0.0.1:18080:8080"
+    image: kizi-stage-api
+    env_file: !override
+      - .env.stage
+    environment:
+      MERCADOPAGO_SANDBOX: "true"
+      MELHOR_ENVIO_ENVIRONMENT: sandbox
+      ASAAS_BASE_URL: https://api-sandbox.asaas.com/v3
+      AWS_S3_MOCK: "true"
+    volumes: !override
+      - stage-uploads:/home/kizi/.amigoscode/s3
+  amandita-admin:
+    container_name: kizi-stage-admin
+    ports: !override
+      - "127.0.0.1:14173:4173"
+    image: kizi-stage-admin
+  amandita-frontend:
+    container_name: kizi-stage-frontend
+    ports: !override
+      - "127.0.0.1:13000:3000"
+    image: kizi-stage-frontend
+  amandita-platform-admin:
+    container_name: kizi-stage-platform
+    ports: !override
+      - "127.0.0.1:14174:4174"
+    image: kizi-stage-platform
+    build:
+      args:
+        api_runtime_url: http://localhost:18080/api/v1
+  amandita-portal:
+    container_name: kizi-stage-portal
+    ports: !override
+      - "127.0.0.1:15174:5174"
+    image: kizi-stage-portal
+  amandita-webhook-proxy:
+    profiles: [disabled]
+  amandita-ngrok:
+    profiles: [disabled]
+    env_file: !reset []
+volumes:
+  stage-uploads:

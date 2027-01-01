@@ -77,7 +77,10 @@ export default function Item(props: ItemProps) {
 
   const hasVariations = props.variations && props.variations.length > 0;
   const hasPromotionalVariation = Boolean(
-    props.variations?.some((variation) => Number(variation.promo || 0) > 0),
+    props.variations?.some(
+      (variation) =>
+        Number(variation.quantity) > 0 && Number(variation.promo) > 0,
+    ),
   );
   const totalQuantity = hasVariations
     ? props.variations!.reduce(
@@ -112,7 +115,7 @@ export default function Item(props: ItemProps) {
     <div className="relative">
       <Link
         href={"/details/" + props.id}
-        className="group flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-2 shadow-sm transition hover:-translate-y-0.5 hover:border-gray-200 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 sm:p-3"
+        className="group flex h-full min-w-0 flex-col gap-3 store-card p-2 shadow-sm transition hover:-translate-y-0.5 hover:border-gray-200 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 sm:p-3"
       >
         <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#f4f2ef]">
           <ProductPhoto

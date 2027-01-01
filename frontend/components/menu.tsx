@@ -66,22 +66,35 @@ const buildCategoryTree = (categories: Category[]): CategoryMenuNode[] => {
 
 const MobileCategoryBranch = ({
   category,
-  depth = 0,
+  nested = false,
   onNavigate,
 }: {
   category: CategoryMenuNode;
-  depth?: number;
+  nested?: boolean;
   onNavigate: (category: CategoryMenuNode) => void;
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
-    <div>
+    <div className="relative [&:last-child>.branch-line]:hidden">
+      {nested && (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-3 top-0 h-6 w-3 rounded-bl-lg border-b border-l border-gray-300"
+          />
+          <span
+            aria-hidden="true"
+            className="branch-line pointer-events-none absolute -left-3 inset-y-0 border-l border-gray-300"
+          />
+        </>
+      )}
       <div className="flex items-center gap-2">
         <Link
           href={category.path}
-          className="min-h-12 flex-1 rounded-lg px-3 py-3 text-left text-sm text-gray-700 no-underline hover:bg-gray-50"
-          style={{ paddingLeft: `${12 + depth * 16}px` }}
+          className={`flex min-h-12 min-w-0 flex-1 items-center break-words rounded-lg px-3 py-3 text-left text-sm no-underline hover:bg-gray-50 ${
+            nested ? "text-gray-600" : "font-medium text-ink"
+          }`}
           onClick={() => onNavigate(category)}
         >
           {category.name}
@@ -101,12 +114,12 @@ const MobileCategoryBranch = ({
         )}
       </div>
       {isExpanded && category.children.length > 0 && (
-        <div className="ml-3 border-l border-gray-200">
+        <div className="ml-6">
           {category.children.map((child) => (
             <MobileCategoryBranch
               key={child.id}
               category={child}
-              depth={depth + 1}
+              nested
               onNavigate={onNavigate}
             />
           ))}

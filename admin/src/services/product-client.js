@@ -28,6 +28,38 @@ export const getSales = async (page, term, status, signal) => {
   return data;
 };
 
+export const getCustomerSales = async (customerId, page, signal) => {
+  const { data } = await axios.get(
+    `${getUrl()}/api/v1/products/sales/customer/${customerId}`,
+    { ...getStoreConfig(), params: { page }, signal },
+  );
+  return data;
+};
+
+export const getGuestBuyers = async (page, signal) => {
+  const { data } = await axios.get(
+    `${getUrl()}/api/v1/products/sales/guests`,
+    { ...getStoreConfig(), params: { page }, signal },
+  );
+  return data;
+};
+
+export const getGuestSales = async (email, page, signal) => {
+  const { data } = await axios.get(
+    `${getUrl()}/api/v1/products/sales/guests/orders`,
+    { ...getStoreConfig(), params: { email, page }, signal },
+  );
+  return data;
+};
+
+export const getSale = async (saleId, signal) => {
+  const { data } = await axios.get(
+    `${getUrl()}/api/v1/products/sales/detail/${saleId}`,
+    { ...getStoreConfig(), signal },
+  );
+  return data;
+};
+
 export const getSalesOverview = async (days, signal) => {
   const { data } = await axios.get(`${getUrl()}/api/v1/products/sales/overview`, {
     ...getStoreConfig(),

@@ -1,13 +1,5 @@
-import {
-  Button,
-  Drawer,
-  DrawerBody,
-  DrawerCloseButton,
-  DrawerContent,
-  DrawerHeader,
-  DrawerOverlay,
-  useDisclosure,
-} from "@chakra-ui/react";
+import ProductDrawer from "./ProductDrawer.jsx";
+import { Button, useDisclosure } from "@chakra-ui/react";
 import UpdateProductForm from "./UpdateProductForm.jsx";
 import { FiEdit } from "react-icons/fi";
 
@@ -34,21 +26,17 @@ const UpdateProductDrawer = ({
       >
         Editar
       </Button>
-      <Drawer isOpen={isOpen} onClose={onClose} size={"xl"}>
-        <DrawerOverlay />
-        <DrawerContent>
-          <DrawerCloseButton />
-          <DrawerHeader>Atualizar Produto</DrawerHeader>
-
-          <DrawerBody>
-            <UpdateProductForm
-              fetchProducts={fetchProducts}
-              initialValues={initialValues}
-              productId={productId}
-            />
-          </DrawerBody>
-        </DrawerContent>
-      </Drawer>
+      <ProductDrawer
+        title="Atualizar Produto"
+        isOpen={isOpen}
+        onClose={onClose}
+      >
+        <UpdateProductForm
+          fetchProducts={fetchProducts}
+          initialValues={initialValues}
+          productId={productId}
+        />
+      </ProductDrawer>
     </>
   );
 };

@@ -1,5 +1,10 @@
+import { useVariationChoice } from "@/hooks/use-variation-choice";
 import { linePrice } from "@/lib/cartPrices";
-import { isAvailableQuote, quoteCents } from "@/lib/shippingQuote";
+import {
+  isAvailableQuote,
+  quoteCents,
+  shippingUnavailableMessage,
+} from "@/lib/shippingQuote";
 import type { GetServerSideProps } from "next";
 import {
   getStoreMetadata,
@@ -21,7 +26,7 @@ import { getProductsByCategory, getProductImageUrl } from "@/lib/productClient";
 import { Product } from "@/types/ProductTypes";
 import Image from "next/image";
 import useStoreInfo from "@/hooks/use-store-info";
-import { FiHeart, FiMaximize2, FiShoppingCart, FiX } from "react-icons/fi";
+import { FiCreditCard, FiShoppingBag, FiMaximize2, FiShoppingCart, FiX } from "react-icons/fi";
 import ProductPrice from "@/components/productPrice";
 import Item from "@/components/item";
 import {
@@ -32,9 +37,8 @@ import {
 
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
-import "swiper/css/navigation";
-import "swiper/css/pagination";
-import { Navigation, Pagination, Mousewheel, Keyboard } from "swiper/modules";
+import type { Swiper as Gallery } from "swiper";
+import { Keyboard } from "swiper/modules";
 
 type ShippingQuote = {
   id: string;
@@ -45,6 +49,8 @@ type ShippingQuote = {
 
 export default function Details(props: Product) {
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
+  const gallery = useRef<Gallery | null>(null);
+  const [activePhoto, setActivePhoto] = useState(0);
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const [zoomImageId, setZoomImageId] = useState<string | null>(null);
   const [shippingZip, setShippingZip] = useState("");
@@ -77,28 +83,26 @@ export default function Details(props: Product) {
     });
   });
   const hasVariations = variations.length > 0;
-  const [selectedVariationId, setSelectedVariationId] = useState<number | null>(
-    hasVariations
-      ? (variations.find((variation) => Number(variation.quantity || 0) > 0)
-          ?.id ??
-          variations[0]?.id ??
-          null)
-      : null,
-  );
-  const selectedVariation = variations.find(
-    (variation) => variation.id === selectedVariationId,
-  );
+  const choice = useVariationChoice(variations);
+  const selectedVariation = choice.selected;
+  const selectedVariationId = selectedVariation?.id ?? null;
+  const incomplete = hasVariations && !selectedVariation;
+  const quoteVersion = useRef(0);
   const selectedVariationLabel = selectedVariation
-    ? Object.values(selectedVariation.options || {}).join(" / ")
+    ? choice.groups
+        .map((group) => group.values.find((item) => item.active)?.value)
+        .join(" / ")
     : "";
   const visibleQuantity = hasVariations
     ? Number(selectedVariation?.quantity || 0)
     : props.quantity;
-  const visiblePrice = selectedVariation?.price || props.price;
-  const visiblePromo =
-    selectedVariation?.promo !== undefined
-      ? selectedVariation.promo
-      : props.promo;
+  const priceVaries = new Set(
+    variations
+      .filter((row) => Number(row.quantity) > 0)
+      .map((row) => linePrice({ price: row.price, promo: row.promo, quantity: 1 })),
+  ).size > 1;
+  const visiblePrice = choice.preview?.price || props.price;
+  const visiblePromo = choice.preview?.promo ?? props.promo;
   const router = useRouter();
   const {
     addItemToFavorites,
@@ -114,7 +118,9 @@ export default function Details(props: Product) {
     ? `${props.id}:${selectedVariation?.id}`
     : String(props.id);
   const currentCartQuantity = Number(cartDetails?.[cartKey]?.quantity || 0);
-  const hasStock = Number(visibleQuantity || 0) > 0;
+  const hasStock = hasVariations
+    ? choice.available
+    : Number(visibleQuantity || 0) > 0;
   const averageRating = productReviews.length
     ? productReviews.reduce(
         (total, review) => total + Number(review.rating || 0),
@@ -184,19 +190,6 @@ export default function Details(props: Product) {
     }
   };
 
-  const getContrastingColor = (hexColor: string) => {
-    if (!/^#[0-9A-Fa-f]{6}$/.test(hexColor || "")) return "#1F1D1B";
-    const channels = [1, 3, 5].map((offset) => {
-      const value = parseInt(hexColor.slice(offset, offset + 2), 16) / 255;
-      return value <= 0.04045
-        ? value / 12.92
-        : ((value + 0.055) / 1.055) ** 2.4;
-    });
-    const luminance =
-      0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-    return luminance > 0.179 ? "#000000" : "#FFFFFF";
-  };
-
   const isInCart = () => {
     if (cartDetails) {
       return Object.keys(cartDetails).includes(cartKey);
@@ -208,14 +201,6 @@ export default function Details(props: Product) {
   const storeInfo = useStoreInfo();
   if (!storeInfo) return null;
 
-  const configuredHeaderBackgroundColor =
-    storeInfo?.headerBackgroundColor || "";
-  const headerBackgroundColor = /^#[0-9A-Fa-f]{6}$/.test(
-    configuredHeaderBackgroundColor,
-  )
-    ? configuredHeaderBackgroundColor
-    : "#FFFFFF";
-  const headerForegroundColor = getContrastingColor(headerBackgroundColor);
   const productCategory = (storeInfo.categories ?? []).find((category) => {
     const categorySlug = category.path.split("/").filter(Boolean).pop();
     return (
@@ -277,6 +262,8 @@ export default function Details(props: Product) {
       setShippingQuotes([]);
       return;
     }
+    if (incomplete) return;
+    const version = ++quoteVersion.current;
     setShippingLoading(true);
     setShippingError("");
     setShippingQuotes([]);
@@ -330,7 +317,7 @@ export default function Details(props: Product) {
             }).format(fee);
             results.push({
               id: `melhor-envio-${quote.id ?? index}`,
-              name: quote.name || quote.company?.name || "Melhor Envio",
+              name: quote.name || quote.company?.name || "Transportadora",
               price: formatted,
               eta: quote.delivery_time
                 ? `Até ${quote.delivery_time} dias úteis`
@@ -338,15 +325,15 @@ export default function Details(props: Product) {
             });
           });
       }
+      if (version !== quoteVersion.current) return;
       setShippingQuotes(results);
-      if (!results.length)
-        setShippingError("Não encontramos opções de entrega para esse CEP.");
+      if (!results.length) setShippingError(shippingUnavailableMessage);
     } catch {
-      setShippingError(
-        "Não foi possível consultar o frete agora. Tente novamente ou confira no checkout.",
-      );
+      if (version !== quoteVersion.current) return;
+      if (results.length) setShippingQuotes(results);
+      else setShippingError(shippingUnavailableMessage);
     } finally {
-      setShippingLoading(false);
+      if (version === quoteVersion.current) setShippingLoading(false);
     }
   };
 
@@ -421,7 +408,7 @@ export default function Details(props: Product) {
           }}
         />
       </Head>
-      <div className="mx-auto mt-20 max-w-7xl px-4 pb-28 md:mt-40 md:px-8 md:pb-8">
+      <div className="mx-auto mt-20 max-w-6xl px-4 pb-28 md:mt-40 md:px-8 md:pb-8">
         <nav aria-label="Breadcrumb" className="mb-4 text-sm text-gray-500">
           <Link href="/" className="hover:text-gray-900">
             Início
@@ -449,69 +436,96 @@ export default function Details(props: Product) {
           </span>
           <span aria-current="page">{props.name}</span>
         </nav>
-        <div className="grid items-start gap-8 pt-2 md:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)] md:gap-12 md:pt-8">
-          <div className="relative aspect-[4/5] max-h-[780px] w-full overflow-hidden rounded-2xl bg-gray-50 ring-1 ring-gray-200">
-            {imageIds.length > 0 ? (
-              <Swiper
-                style={
-                  {
-                    "--swiper-navigation-color": "#fff",
-                    "--swiper-pagination-color": "#fff",
-                  } as React.CSSProperties
-                }
-                cssMode={true}
-                navigation={imageIds.length > 1}
-                pagination={{ clickable: true }}
-                mousewheel={true}
-                keyboard={true}
-                modules={[Navigation, Pagination, Mousewheel, Keyboard]}
-                className="w-full h-full"
-              >
-                {imageIds.map((img, i) => (
-                  <SwiperSlide key={img || i}>
-                    <button
-                      type="button"
-                      onClick={() => setZoomImageId(img)}
-                      aria-label={`Ampliar foto ${i + 1} de ${props.name}`}
-                      className="group relative h-full w-full cursor-zoom-in"
-                    >
-                      <Image
-                        src={getProductImageUrl(
-                          props.id,
-                          img,
-                          storeInfo.domain,
-                        )}
-                        alt={props.name}
-                        width={768}
-                        height={640}
-                        priority={i === 0}
-                        onError={() => setFailedPhotos((ids) => [...ids, img])}
-                        className="h-full w-full object-contain"
-                      />
-                      <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-black/65 px-3 py-2 text-xs font-semibold text-white opacity-100 transition group-hover:bg-black/80 sm:opacity-0 sm:group-hover:opacity-100">
-                        <FiMaximize2 aria-hidden="true" /> Ampliar foto
-                      </span>
-                    </button>
-                  </SwiperSlide>
+        <div className="grid items-start gap-5 pt-2 md:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)] md:gap-10 md:pt-3 lg:gap-14">
+          <section aria-label="Fotos do produto" className="min-w-0 lg:flex lg:flex-row-reverse lg:items-start lg:gap-3">
+            <div className="relative aspect-square w-full min-w-0 overflow-hidden rounded-xl bg-gray-100 lg:aspect-[4/5]">
+              {imageIds.length > 0 ? (
+                <Swiper
+                  key={imageIds.join("|")}
+                  onSwiper={(swiper) => {
+                    gallery.current = swiper;
+                    setActivePhoto(swiper.activeIndex);
+                  }}
+                  onSlideChange={(swiper) => setActivePhoto(swiper.activeIndex)}
+                  keyboard={true}
+                  modules={[Keyboard]}
+                  className="w-full h-full"
+                >
+                  {imageIds.map((img, i) => (
+                    <SwiperSlide key={img || i}>
+                      <button
+                        type="button"
+                        onClick={() => setZoomImageId(img)}
+                        aria-label={`Ampliar foto ${i + 1} de ${props.name}`}
+                        className="group relative h-full w-full cursor-zoom-in"
+                      >
+                        <Image
+                          src={getProductImageUrl(
+                            props.id,
+                            img,
+                            storeInfo.domain,
+                          )}
+                          alt={props.name}
+                          width={768}
+                          height={640}
+                          priority={i === 0}
+                          onError={() => setFailedPhotos((ids) => [...ids, img])}
+                          className="h-full w-full object-contain"
+                        />
+                        <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-black/65 px-3 py-2 text-xs font-semibold text-white opacity-100 transition group-hover:bg-black/80 sm:opacity-0 sm:group-hover:opacity-100">
+                          <FiMaximize2 aria-hidden="true" /> Ampliar foto
+                        </span>
+                      </button>
+                    </SwiperSlide>
+                  ))}
+                </Swiper>
+              ) : (
+                <PhotoPlaceholder name={props.name} showLabel />
+              )}
+            </div>
+            {imageIds.length > 1 && (
+              <div className="mt-3 flex justify-center gap-2 lg:mt-0 lg:shrink-0 lg:flex-col">
+                {imageIds.map((imageId, index) => (
+                  <button
+                    key={imageId}
+                    type="button"
+                    aria-label={`Ver foto ${index + 1} de ${imageIds.length}`}
+                    aria-pressed={activePhoto === index}
+                    onClick={() => gallery.current?.slideTo(index)}
+                    className={`aspect-square w-16 min-w-0 overflow-hidden rounded-xl border-2 p-0.5 transition focus-visible:outline-offset-2 lg:w-16 ${
+                      activePhoto === index
+                        ? "border-primary"
+                        : "border-transparent opacity-70 hover:opacity-100"
+                    }`}
+                  >
+                    <Image
+                      src={getProductImageUrl(props.id, imageId, storeInfo.domain)}
+                      alt=""
+                      width={160}
+                      height={160}
+                      className="h-full w-full rounded-lg bg-gray-50 object-cover"
+                    />
+                  </button>
                 ))}
-              </Swiper>
-            ) : (
-              <PhotoPlaceholder name={props.name} showLabel />
+              </div>
             )}
-          </div>
+          </section>
 
-          <div className="flex w-full flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm md:sticky md:top-36 md:p-7">
+          <div className="flex min-w-0 flex-col gap-6 px-1 md:pt-1">
             {!hasStock ? (
               <span className="inline-flex w-fit max-w-full items-center rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 sm:text-sm">
                 Esgotado
               </span>
             ) : null}
-            <h1 className="text-2xl font-semibold tracking-tight text-gray-950 md:text-3xl">
+            <h1 className="break-words text-xl font-semibold leading-tight tracking-tight text-ink sm:text-2xl">
               {props.name}
             </h1>
-            {hasVariations && selectedVariation && (
-              <div className="mt-1">
-                <ProductPrice price={visiblePrice} promo={visiblePromo} />
+            {(!hasVariations || choice.preview) && (
+              <div className="-mt-4 flex flex-wrap items-baseline gap-x-2" aria-live="polite">
+                {hasVariations && incomplete && hasStock && priceVaries && (
+                  <span className="text-sm text-muted">A partir de</span>
+                )}
+                <ProductPrice featured price={visiblePrice} promo={visiblePromo} />
               </div>
             )}
             {currentCartQuantity > 0 && (
@@ -521,87 +535,141 @@ export default function Details(props: Product) {
                 carrinho.
               </p>
             )}
-            {!hasVariations && (
-              <div className="mt-4 border-t pt-4">
-                <p className="text-gray-500">Preço:</p>
-                <ProductPrice
-                  price={visiblePrice}
-                  promo={visiblePromo}
-                ></ProductPrice>
-              </div>
-            )}
             {hasVariations && (
-              <div className="mt-3 border-t border-gray-100 pt-4">
-                <p className="mb-3 text-sm font-semibold text-gray-900">
-                  Escolha uma opção
-                </p>
-                <div className="flex flex-col gap-2">
-                  {variations.map((variation) => {
-                    const label = Object.values(variation.options || {}).join(
-                      " / ",
-                    );
-                    const quantity = Number(variation.quantity || 0);
-                    const selected = selectedVariationId === variation.id;
-                    return (
-                      <button
-                        key={variation.id}
-                        type="button"
-                        disabled={quantity <= 0}
-                        onClick={() => setSelectedVariationId(variation.id)}
-                        className={`rounded-xl border px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                          selected
-                            ? "border-gray-950 bg-gray-50 ring-1 ring-gray-950"
-                            : "border-gray-200 bg-white hover:border-gray-400"
-                        }`}
-                      >
-                        <span className="font-semibold">{label}</span>
-                        <span className="mt-1 block text-xs text-gray-500">
-                          {quantity > 0
-                            ? `${quantity} em estoque`
-                            : "Indisponível"}
-                        </span>
-                        <div className="mt-1 text-sm font-semibold">
-                          <ProductPrice
-                            price={variation.price}
-                            promo={variation.promo}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="space-y-5 border-t border-line pt-5">
+                {choice.groups.map((group) => (
+                  <fieldset key={group.name}>
+                    <legend className="mb-2 text-sm font-semibold text-ink">
+                      {group.name}
+                    </legend>
+                    <div className="flex flex-wrap gap-2">
+                      {group.values.map((item, index) => (
+                        <button
+                          type="button"
+                          key={index}
+                          aria-pressed={item.active}
+                          disabled={item.disabled}
+                          onClick={() => {
+                            item.choose();
+                            quoteVersion.current++;
+                            setShippingLoading(false);
+                            setShippingQuotes([]);
+                            setShippingError("");
+                          }}
+                          className={`min-h-11 min-w-12 rounded-lg border px-4 text-sm font-medium transition disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 disabled:border-dashed ${item.active ? "border-primary bg-green-50 text-primary ring-1 ring-primary" : "border-gray-300 bg-white text-ink enabled:hover:border-primary"}`}
+                        >
+                          {item.value}
+                          {item.disabled && (
+                            <span className="sr-only"> indisponível</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                ))}
               </div>
             )}
-            <div className="mt-4 border-t pt-4">
-              <p className="text-gray-500">Descrição:</p>
-              <p className="whitespace-pre-line">{props.description}</p>
-            </div>
-            {(hasConfiguredPickup ||
-              hasConfiguredMelhorEnvio ||
-              storeInfo.mercadoPagoConfigured) && (
-              <section
-                className="mt-4 border-t pt-4"
-                aria-label="Informações de compra"
+            <div className="fixed inset-x-0 bottom-0 z-40 mt-0 flex w-full items-stretch gap-2 border-t border-gray-200 bg-white/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur sm:gap-3 md:static md:mt-0 md:rounded-md md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
+              {!hasStock ? (
+                <a
+                  href={
+                    storeWhatsapp
+                      ? `https://api.whatsapp.com/send?phone=${storeWhatsapp}&text=${stockMessage}`
+                      : "#"
+                  }
+                  target="_blank"
+                  aria-disabled={!storeWhatsapp}
+                  aria-label={`Avise-me no WhatsApp quando ${props.name} voltar ao estoque`}
+                  className="inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-green-whatsapp px-3 py-2 text-center text-xs font-semibold leading-tight text-white transition hover:brightness-95 aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:text-sm"
+                >
+                  <BsWhatsapp className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
+                  <span className="sm:hidden">Avise-me quando voltar</span>
+                  <span className="hidden sm:inline">
+                    Me avise quando chegar
+                  </span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-primary p-2 font-semibold text-white enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={incomplete || (reachedStockLimit && !isInCart())}
+                  onClick={() => {
+                    isInCart()
+                      ? removeItemCart({
+                          ...props,
+                          id: hasVariations
+                            ? `${props.id}:${selectedVariation?.id}`
+                            : props.id,
+                        })
+                      : handleOnAddToCart();
+                  }}
+                >
+                  {incomplete ? (
+                    "Escolha " +
+                    (choice.groups
+                      .find(
+                        (group) => !group.values.some((item) => item.active),
+                      )
+                      ?.name.toLowerCase() || "uma opção")
+                  ) : isInCart() ? (
+                    <>
+                      {" "}
+                      <FiShoppingCart className="w-5 h-5 text-white"></FiShoppingCart>{" "}
+                      Remover do carrinho{" "}
+                    </>
+                  ) : (
+                    <>
+                      <FiShoppingCart className="w-5 h-5 opacity-100 text-white"></FiShoppingCart>{" "}
+                      {reachedStockLimit
+                        ? "Estoque no carrinho"
+                        : "Adicionar ao carrinho"}{" "}
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={`${isInFavorites() ? "Remover dos" : "Adicionar aos"} favoritos: ${props.name}`}
+                aria-pressed={isInFavorites()}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-gray-300 transition hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+                onClick={() => {
+                  isInFavorites()
+                    ? removeItemFavorites(props)
+                    : handleOnAddToFavorites();
+                }}
               >
-                <h2 className="text-sm font-semibold text-gray-900">
-                  Informações de compra
-                </h2>
-                <ul className="mt-3 space-y-2 text-sm text-gray-600">
-                  {hasConfiguredPickup && (
-                    <li>Retirada disponível no endereço da loja.</li>
-                  )}
-                  {hasConfiguredMelhorEnvio && (
-                    <li>Consulte o Melhor Envio pelo seu CEP.</li>
-                  )}
-                  {storeInfo.mercadoPagoConfigured && (
-                    <li>Pagamento online disponível pelo Mercado Pago.</li>
-                  )}
-                </ul>
+                {isInFavorites() ? (
+                  <BsFillHeartFill className="h-5 w-5 text-rose-400" />
+                ) : (
+                  <BsHeart className="h-5 w-5 text-ink" />
+                )}
+              </button>
+            </div>
+            {props.description?.trim() && (
+              <section className="border-t border-line pt-5">
+                <h2 className="font-semibold text-ink">Sobre o produto</h2>
+                <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-muted">
+                  {props.description}
+                </p>
               </section>
+            )}
+            {(hasConfiguredPickup || storeInfo.mercadoPagoConfigured) && (
+              <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
+                {hasConfiguredPickup && (
+                  <li className="flex items-center gap-2">
+                    <FiShoppingBag aria-hidden="true" /> Retirada na loja
+                  </li>
+                )}
+                {storeInfo.mercadoPagoConfigured && (
+                  <li className="flex items-center gap-2">
+                    <FiCreditCard aria-hidden="true" /> Mercado Pago
+                  </li>
+                )}
+              </ul>
             )}
             {(hasConfiguredLocalDelivery || hasConfiguredMelhorEnvio) && (
               <section
-                className="mt-4 border-t pt-4"
+                className="border-t border-line pt-5"
                 aria-label="Calcular frete"
               >
                 <div>
@@ -634,8 +702,8 @@ export default function Details(props: Product) {
                     />
                     <button
                       type="submit"
-                      disabled={shippingLoading}
-                      className="min-h-11 rounded-lg bg-gray-950 px-4 text-sm font-semibold text-white disabled:opacity-60"
+                      disabled={shippingLoading || incomplete}
+                      className="min-h-11 rounded-lg border border-primary px-4 text-sm font-semibold text-primary disabled:opacity-60"
                     >
                       {shippingLoading ? "Consultando…" : "Calcular"}
                     </button>
@@ -670,79 +738,7 @@ export default function Details(props: Product) {
                 </div>
               </section>
             )}
-            <div className="fixed inset-x-0 bottom-0 z-40 mt-0 flex w-full items-stretch gap-2 border-t border-gray-200 bg-white/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur sm:gap-3 md:static md:mt-4 md:max-w-md md:rounded-md md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
-              {!hasStock ? (
-                <a
-                  href={
-                    storeWhatsapp
-                      ? `https://api.whatsapp.com/send?phone=${storeWhatsapp}&text=${stockMessage}`
-                      : "#"
-                  }
-                  target="_blank"
-                  aria-disabled={!storeWhatsapp}
-                  aria-label={`Avise-me no WhatsApp quando ${props.name} voltar ao estoque`}
-                  className="mt-2 inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-green-whatsapp px-3 py-2 text-center text-xs font-semibold leading-tight text-white transition hover:brightness-95 aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:text-sm"
-                >
-                  <BsWhatsapp className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
-                  <span className="sm:hidden">Avise-me quando voltar</span>
-                  <span className="hidden sm:inline">
-                    Me avise quando chegar
-                  </span>
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  style={{
-                    backgroundColor: headerBackgroundColor,
-                    color: headerForegroundColor,
-                  }}
-                  className="mt-2 inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-black p-2 font-bold disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={reachedStockLimit && !isInCart()}
-                  onClick={() => {
-                    isInCart()
-                      ? removeItemCart({
-                          ...props,
-                          id: hasVariations
-                            ? `${props.id}:${selectedVariation?.id}`
-                            : props.id,
-                        })
-                      : handleOnAddToCart();
-                  }}
-                >
-                  {isInCart() ? (
-                    <>
-                      {" "}
-                      <FiShoppingCart className="w-5 h-5 text-white"></FiShoppingCart>{" "}
-                      Remover do carrinho{" "}
-                    </>
-                  ) : (
-                    <>
-                      <FiShoppingCart className="w-5 h-5 opacity-100 text-white"></FiShoppingCart>{" "}
-                      {reachedStockLimit
-                        ? "Estoque no carrinho"
-                        : "Adicionar ao carrinho"}{" "}
-                    </>
-                  )}
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label={`${isInFavorites() ? "Remover dos" : "Adicionar aos"} favoritos: ${props.name}`}
-                aria-pressed={isInFavorites()}
-                className="mt-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-rose-300 transition hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
-                onClick={() => {
-                  isInFavorites()
-                    ? removeItemFavorites(props)
-                    : handleOnAddToFavorites();
-                }}
-              >
-                {isInFavorites() ? (
-                  <BsFillHeartFill className="h-5 w-5 text-rose-400" />
-                ) : (
-                  <BsHeart className="h-5 w-5 text-rose-400" />
-                )}
-              </button>
-            </div>
+
           </div>
         </div>
         <section

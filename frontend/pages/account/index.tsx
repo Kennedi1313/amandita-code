@@ -226,7 +226,7 @@ const Account = () => {
             <button
               type="button"
               onClick={fetchCustomers}
-              className="min-h-11 rounded-lg bg-gray-950 px-4 font-semibold text-white"
+              className="min-h-11 rounded-lg bg-primary px-4 font-semibold text-white"
             >
               Tentar novamente
             </button>
@@ -657,7 +657,7 @@ const Account = () => {
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {isSubmitting && (
                           <Spinner label="Salvando alterações" />

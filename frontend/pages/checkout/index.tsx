@@ -2,11 +2,19 @@ import { isAvailableQuote, quoteCents } from "@/lib/shippingQuote";
 import { linePrice, priceToCents } from "@/lib/cartPrices";
 import { rememberCheckoutCart } from "@/lib/checkout-cart";
 import { whatsappNumber as normalizeWhatsapp } from "@/lib/whatsapp";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   createMercadoPagoCheckout,
   findAddressByCep,
   getCustomerByEmail,
+  updateCustomer,
   getLocalDeliveryQuote,
   getMelhorEnvioQuote,
 } from "@/lib/client";
@@ -20,26 +28,27 @@ import {
   FiAlertCircle,
   FiArrowLeft,
   FiChevronRight,
-  FiLogIn,
   FiShoppingBag,
+  FiUser,
+  FiTruck,
+  FiMapPin,
 } from "react-icons/fi";
-import TotalPrice from "@/components/TotalPrice";
+import CheckoutSummary from "@/components/checkoutSummary";
 import useStoreInfo from "@/hooks/use-store-info";
 import { formatCurrency } from "@/lib/utils";
 import { SiMercadopago } from "react-icons/si";
 import Spinner from "@/components/spinner";
 import {
   isGuestCheckoutDraftComplete,
-  hasGuestCheckoutAccess,
   isValidCpf,
   readGuestCheckoutDraft,
   saveGuestCheckoutDraft,
 } from "@/lib/guestCheckout";
 import CheckoutStepper from "@/components/checkoutStepper";
+import { GoogleLoginButton } from "@/components/googleLoginButton";
 import {
   CheckoutStepCard,
   CheckoutStepFooter,
-  CheckoutStepHeading,
 } from "@/components/checkoutStepLayout";
 
 const Checkout = () => {
@@ -47,7 +56,7 @@ const Checkout = () => {
   const { cartDetails, cartCount } = useShoppingCart();
   const [hasMounted, setHasMounted] = useState(false);
   const [checkoutAccessResolved, setCheckoutAccessResolved] = useState(false);
-  const { customer: signedInCustomer } = useAuth();
+  const { customer: signedInCustomer, loginWithGoogle } = useAuth();
   const storeInfo = useStoreInfo();
   const paymentConfigured = storeInfo?.mercadoPagoConfigured === true;
   const isWhatsAppOnly = Boolean(storeInfo && !paymentConfigured);
@@ -57,7 +66,6 @@ const Checkout = () => {
   const [deliveryQuote, setDeliveryQuote] = useState<any>(null);
   const [melhorEnvioQuotes, setMelhorEnvioQuotes] = useState<any[]>([]);
   const [melhorEnvioQuoteLoading, setMelhorEnvioQuoteLoading] = useState(false);
-  const [melhorEnvioQuoteError, setMelhorEnvioQuoteError] = useState("");
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [shippingMethod, setShippingMethod] = useState("");
   const [shippingLabel, setShippingLabel] = useState("");
@@ -75,6 +83,12 @@ const Checkout = () => {
     cpf: "",
   });
   const [guestContactError, setGuestContactError] = useState("");
+  const [invalidField, setInvalidField] = useState("");
+  const [editingContact, setEditingContact] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
+  const startedCheckout = useRef(false);
+  const googleCheckoutLogin = useRef(false);
+  const [googleLoginError, setGoogleLoginError] = useState("");
   const [guestAddress, setGuestAddress] = useState({
     zip: "",
     street: "",
@@ -84,6 +98,7 @@ const Checkout = () => {
     state: "",
     reference: "",
   });
+  const [zipAttempt, setZipAttempt] = useState(0);
   const [shippingZipLookup, setShippingZipLookup] = useState(false);
   const [shippingZipLookupError, setShippingZipLookupError] = useState("");
   const [verifiedShippingZip, setVerifiedShippingZip] = useState("");
@@ -91,6 +106,8 @@ const Checkout = () => {
   const [requestedStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
   const checkoutStep =
     isWhatsAppOnly && requestedStep === 1 ? 2 : requestedStep;
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(false);
   const [deliverySubstep, setDeliverySubstep] = useState<"method" | "address">(
     "method",
   );
@@ -146,12 +163,8 @@ const Checkout = () => {
         setCustomerDataEmail(email);
         setCustomerDataStatus("loaded");
       })
-      .catch((err) => {
+      .catch(() => {
         setCustomerDataStatus("error");
-        toast.error(
-          err.response?.data?.message ||
-            "Não foi possível carregar seus dados. Tente novamente.",
-        );
       });
   }, [customer?.username]);
 
@@ -201,12 +214,7 @@ const Checkout = () => {
 
   useEffect(() => {
     if (!hasMounted || !router.isReady || !storeInfo) return;
-    if (isWhatsAppOnly || customer || hasGuestCheckoutAccess()) {
-      setCheckoutAccessResolved(true);
-      return;
-    }
-
-    router.replace(`/login?redirect=${encodeURIComponent("/checkout")}`);
+    setCheckoutAccessResolved(true);
   }, [customer, hasMounted, router, isWhatsAppOnly, storeInfo]);
 
   useEffect(() => {
@@ -258,7 +266,7 @@ const Checkout = () => {
   const canPickup = pickupEnabled && pickupAddressConfigured;
   const pickupAddressLabel = pickupAddressConfigured
     ? `${pickupAddress?.street}, ${pickupAddress?.number} · ${pickupAddress?.district}, ${pickupAddress?.city} - ${pickupAddress?.state} · CEP ${pickupAddress?.zip}`
-    : "A loja ainda não informou o endereço de retirada.";
+    : "Retirada indisponível no momento.";
 
   const customerProfileLoading =
     Boolean(customer?.username) &&
@@ -286,10 +294,10 @@ const Checkout = () => {
       storeInfo?.melhorEnvioConfigured
         ? melhorEnvioQuotes.map((quote) => ({
             method: `melhor_envio:${quote.id}`,
-            label: quote.name || quote.company?.name || "Melhor Envio",
+            label: quote.name || quote.company?.name || "Transportadora",
             description: quote.delivery_range
               ? `${quote.delivery_range.min} a ${quote.delivery_range.max} dias úteis.`
-              : "Entrega calculada pelo Melhor Envio.",
+              : "Entrega no CEP informado.",
             fee: quoteCents(quote),
             quoteToken: quote.kiziQuoteToken,
           }))
@@ -350,9 +358,9 @@ const Checkout = () => {
     deliveryQuote?.available &&
     !quoteLoading &&
     freeShippingMinAmount > 0;
-  const requiresDeliveryAddress =
-    selectedShippingOption?.method === "local_delivery" ||
-    selectedShippingOption?.method?.startsWith("melhor_envio:");
+  const requiresDeliveryAddress = Boolean(
+    selectedShippingOption && selectedShippingOption.method !== "pickup",
+  );
   const showShippingMethodStep =
     deliverySubstep === "method" || !requiresDeliveryAddress;
   const hasText = (value?: string | null) => Boolean(value && value.trim());
@@ -370,7 +378,7 @@ const Checkout = () => {
       ? `•••.•••.•••-${digits.slice(-2)}`
       : "não informado";
   };
-  const address = customer ? fullCustomer.addresses?.[0] : guestAddress;
+  const address = guestAddress;
   const currentShippingZip = String(address?.zip || "").replace(/\D/g, "");
   const hasValidShippingZip =
     currentShippingZip.length === 8 &&
@@ -400,16 +408,17 @@ const Checkout = () => {
           return;
         }
         setVerifiedShippingZip(zip);
-        if (!customer) {
-          setGuestAddress((current) => ({
-            ...current,
-            zip,
-            street: current.street || response.data.logradouro || "",
-            district: current.district || response.data.bairro || "",
-            city: current.city || response.data.localidade || "",
-            state: current.state || response.data.uf || "",
-          }));
-        }
+        setGuestAddress((current) =>
+          current.zip.replace(/\D/g, "") === zip
+            ? {
+                ...current,
+                street: current.street || response.data.logradouro || "",
+                district: current.district || response.data.bairro || "",
+                city: current.city || response.data.localidade || "",
+                state: current.state || response.data.uf || "",
+              }
+            : current,
+        );
       })
       .catch(() => {
         if (active)
@@ -424,7 +433,7 @@ const Checkout = () => {
     return () => {
       active = false;
     };
-  }, [customer, customer?.username, address?.zip]);
+  }, [customer, customer?.username, address?.zip, zipAttempt]);
   useEffect(() => {
     if (
       !localDeliveryEnabled ||
@@ -441,15 +450,23 @@ const Checkout = () => {
     setQuoteLoading(true);
     getLocalDeliveryQuote(address.zip, Math.round(discountPrice))
       .then((response) => {
-        if (active) setDeliveryQuote(response.data);
+        if (active) {
+          const quote = response.data;
+          setDeliveryQuote({
+            ...quote,
+            message: quote.available
+              ? null
+              : quote.message === "Este endereço está fora da área de entrega."
+                ? quote.message
+                : "Não foi possível calcular a entrega para este CEP.",
+          });
+        }
       })
-      .catch((error) => {
+      .catch(() => {
         if (active)
           setDeliveryQuote({
             available: false,
-            message:
-              error.response?.data?.message ||
-              "Não foi possível calcular a entrega para este CEP.",
+            message: "Não foi possível calcular a entrega para este CEP.",
           });
       })
       .finally(() => {
@@ -474,14 +491,11 @@ const Checkout = () => {
     ) {
       setMelhorEnvioQuoteLoading(false);
       setMelhorEnvioQuotes([]);
-      setMelhorEnvioQuoteError("");
       return;
     }
     if (melhorEnvioOriginZip.length !== 8) {
       setMelhorEnvioQuotes([]);
-      setMelhorEnvioQuoteError(
-        "A loja ainda não configurou um endereço de postagem válido no Melhor Envio.",
-      );
+      setMelhorEnvioQuoteLoading(false);
       return;
     }
     const items = Object.values(cartDetails).map((product: any) => ({
@@ -491,7 +505,6 @@ const Checkout = () => {
     }));
     let active = true;
     setMelhorEnvioQuotes([]);
-    setMelhorEnvioQuoteError("");
     setMelhorEnvioQuoteLoading(true);
     getMelhorEnvioQuote({
       destinationZip: address.zip.replace(/\D/g, ""),
@@ -502,41 +515,10 @@ const Checkout = () => {
         const quotes = Array.isArray(response.data) ? response.data : [];
         const availableQuotes = quotes.filter(isAvailableQuote);
         setMelhorEnvioQuotes(availableQuotes);
-        if (availableQuotes.length === 0) {
-          const providerErrors = Array.from(
-            new Set(
-              quotes
-                .map((quote: any) => quote.error)
-                .filter(Boolean)
-                .map((error: any) =>
-                  typeof error === "string"
-                    ? error
-                    : error.message || JSON.stringify(error),
-                ),
-            ),
-          );
-          const dimensionLimitReached = providerErrors.some((error) =>
-            /dimensões?.*(limite|ultrapass)|limite.*dimensões?/i.test(error),
-          );
-          setMelhorEnvioQuoteError(
-            dimensionLimitReached
-              ? "Um dos itens é grande demais para esse envio. Escolha outra opção ou fale com a loja."
-              : providerErrors.length > 0
-                ? providerErrors.join(" ")
-                : "Nenhuma opção do Melhor Envio atende este CEP e os produtos do carrinho.",
-          );
-        }
       })
-      .catch((error) => {
+      .catch(() => {
         if (active) {
           setMelhorEnvioQuotes([]);
-          setMelhorEnvioQuoteError(
-            error.response?.data?.message ||
-              (typeof error.response?.data === "string"
-                ? error.response.data
-                : "") ||
-              "Não foi possível consultar o Melhor Envio para este endereço.",
-          );
         }
       })
       .finally(() => {
@@ -629,6 +611,59 @@ const Checkout = () => {
   const canContinueFromContact =
     isWhatsAppOnly ||
     (customer ? customerContactIsComplete : guestContactIsComplete);
+
+  const handleGoogleCheckoutLogin = useCallback(
+    async (credential: string) => {
+      googleCheckoutLogin.current = true;
+      setGoogleLoginError("");
+      setSavingContact(true);
+      try {
+        await loginWithGoogle(credential);
+      } catch {
+        googleCheckoutLogin.current = false;
+        setGoogleLoginError(
+          "Não foi possível entrar com Google. Tente novamente.",
+        );
+      } finally {
+        setSavingContact(false);
+      }
+    },
+    [loginWithGoogle],
+  );
+
+  useEffect(() => {
+    if (!googleCheckoutLogin.current || !customer || customerProfileLoading)
+      return;
+    if (customerProfileError) return;
+    googleCheckoutLogin.current = false;
+    if (customerContactIsComplete) {
+      setCheckoutStep(2);
+      setDeliverySubstep("method");
+    } else {
+      setEditingContact(true);
+    }
+  }, [
+    customer,
+    customerProfileLoading,
+    customerProfileError,
+    customerContactIsComplete,
+  ]);
+
+  useEffect(() => {
+    if (!router.isReady || startedCheckout.current || !guestDraftLoaded) return;
+    if (customer && customerProfileLoading) return;
+    startedCheckout.current = true;
+    if (customer && customerContactIsComplete && !router.query.step) {
+      setCheckoutStep(2);
+    }
+  }, [
+    router.isReady,
+    router.query.step,
+    guestDraftLoaded,
+    customer,
+    customerProfileLoading,
+    customerContactIsComplete,
+  ]);
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -730,20 +765,17 @@ const Checkout = () => {
               phone: guestContact.phone,
               cpf: guestContact.cpf,
             },
-        guestShippingAddress:
-          !customer && requiresDeliveryAddress
-            ? {
-                zip: guestAddress.zip,
-                street: guestAddress.street,
-                number: guestAddress.number
-                  ? Number(guestAddress.number)
-                  : null,
-                district: guestAddress.district,
-                city: guestAddress.city,
-                state: guestAddress.state,
-                reference: guestAddress.reference,
-              }
-            : null,
+        guestShippingAddress: requiresDeliveryAddress
+          ? {
+              zip: guestAddress.zip,
+              street: guestAddress.street,
+              number: guestAddress.number ? Number(guestAddress.number) : null,
+              district: guestAddress.district,
+              city: guestAddress.city,
+              state: guestAddress.state,
+              reference: guestAddress.reference,
+            }
+          : null,
       },
     }),
     [
@@ -835,7 +867,7 @@ const Checkout = () => {
     if (!canProceedWithSelectedShipping) {
       toast.error(
         shippingOptions.length === 0
-          ? "A loja ainda não configurou formas de envio."
+          ? "Nenhuma forma de entrega está disponível no momento."
           : cartCount === 0
             ? "Seu carrinho está vazio."
             : requiresDeliveryAddress && !hasValidDeliveryQuote
@@ -845,7 +877,7 @@ const Checkout = () => {
                   "Este endereço está fora da área de entrega. Escolha retirada ou informe outro CEP."
               : selectedShippingOption?.method === "pickup" &&
                   !pickupAddressConfigured
-                ? "A loja ainda não configurou o endereço para retirada. Escolha entrega local ou fale com a loja."
+                ? "A retirada está indisponível no momento. Escolha outra forma de entrega."
                 : "Complete seus dados antes de seguir para o pagamento.",
       );
       return;
@@ -861,12 +893,10 @@ const Checkout = () => {
         );
       rememberCheckoutCart(response.data.saleId, cartDetails);
       window.location.assign(response.data.checkoutUrl);
-    } catch (error: any) {
-      const errorMessage =
-        error.response?.data?.message ||
-        (typeof error.response?.data === "string" ? error.response.data : "") ||
-        "Não foi possível abrir o Mercado Pago. Tente novamente.";
-      toast.error(errorMessage);
+    } catch {
+      toast.error(
+        "Não foi possível concluir o pedido agora. Confira os dados e tente novamente.",
+      );
       setLoading(false);
     }
   };
@@ -875,33 +905,125 @@ const Checkout = () => {
     handleFinalizeSale();
   };
 
-  const handleGuestContactSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const contact = {
+    name: guestContact.name.trim(),
+    phone: guestContact.phone.trim(),
+    cpf: guestContact.cpf,
+  };
+  const contactChanged = Boolean(
+    customer &&
+    (contact.name !== fullCustomer.name ||
+      contact.phone !== fullCustomer.phone ||
+      contact.cpf !== fullCustomer.cpf),
+  );
+
+  const handleGuestContactSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
+    const form = event.currentTarget;
+    const flag = (field: string, message: string) => {
+      setInvalidField(field);
+      setGuestContactError(message);
+      form.querySelector<HTMLInputElement>(`[name="${field}"]`)?.focus();
+    };
     if (!guestContact.name.trim()) {
-      setGuestContactError("Informe seu nome.");
+      flag("name", "Informe seu nome.");
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestContact.email.trim())) {
-      setGuestContactError("Confira o e-mail informado.");
+      flag("email", "Confira o e-mail informado.");
       return;
     }
     if (!isValidCpf(guestContact.cpf)) {
-      setGuestContactError("Confira os 11 números do CPF.");
+      flag("cpf", "Confira os 11 números do CPF.");
       return;
     }
     const phoneLength = guestContact.phone.replace(/\D/g, "").length;
     if (phoneLength < 10 || phoneLength > 15) {
-      setGuestContactError("Informe um celular válido com DDD.");
+      flag("phone", "Informe um celular válido com DDD.");
       return;
     }
     setGuestContactError("");
-    saveGuestCheckoutDraft({ ...guestContact, address: guestAddress });
+    if (customer) {
+      setSavingContact(true);
+      try {
+        if (contactChanged) {
+          await updateCustomer(fullCustomer.id, contact);
+          setFullCustomer((current) => ({ ...current, ...contact }));
+        }
+        setEditingContact(false);
+      } catch {
+        setGuestContactError(
+          "Não foi possível salvar seus dados. Tente novamente.",
+        );
+        return;
+      } finally {
+        setSavingContact(false);
+      }
+    } else {
+      saveGuestCheckoutDraft({ ...guestContact, address: guestAddress });
+    }
     setDeliverySubstep("method");
     setCheckoutStep(2);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const nextAddress = {
+    zip: currentShippingZip,
+    street: address.street.trim(),
+    number: Number(address.number),
+    district: address.district.trim(),
+    city: address.city.trim(),
+    state: address.state.trim().toUpperCase(),
+    reference: (address.reference || "").trim(),
+  };
+  const savedAddress = fullCustomer.addresses?.[0];
+  const addressChanged = Boolean(
+    customer &&
+    (nextAddress.zip !== savedAddress?.zip?.replace(/\D/g, "") ||
+      nextAddress.street !== savedAddress?.street ||
+      nextAddress.number !== Number(savedAddress?.number) ||
+      nextAddress.district !== savedAddress?.district ||
+      nextAddress.city !== savedAddress?.city ||
+      nextAddress.state !== savedAddress?.state?.toUpperCase() ||
+      nextAddress.reference !== (savedAddress?.reference || "")),
+  );
+
+  async function confirmAddress() {
+    if (!canProceedWithSelectedShipping || savingAddress) return;
+    if (addressChanged) {
+      setSavingAddress(true);
+      try {
+        await updateCustomer(fullCustomer.id, nextAddress);
+        setFullCustomer((current) => ({
+          ...current,
+          addresses: [nextAddress],
+        }));
+      } catch {
+        toast.error("Não foi possível salvar o endereço. Tente novamente.");
+        return;
+      } finally {
+        setSavingAddress(false);
+      }
+    }
+    handleStepChange(3);
+  }
+
+  const atAddress = checkoutStep === 2 && !showShippingMethodStep;
+  const openAddress = () => {
+    setEditingAddress(missingCheckoutFields.length > 0);
+    setCheckoutStep(2);
+    setDeliverySubstep("address");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleStepChange = (step: 1 | 2 | 3) => {
+    if (savingAddress && step !== 3) return;
+    if (step === 3 && requiresDeliveryAddress && !atAddress) {
+      if (canContinueFromShippingMethod) openAddress();
+      return;
+    }
     if (
       step === 1 ||
       (step === 2 && canContinueFromContact) ||
@@ -925,7 +1047,7 @@ const Checkout = () => {
           </p>
         </div>
 
-        <section className="rounded-2xl border border-gray-100 bg-white px-5 py-12 text-center shadow-sm sm:px-8">
+        <section className="store-card px-5 py-12 text-center shadow-sm sm:px-8">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-purple-50 text-purple-600">
             <FiShoppingBag className="h-7 w-7" />
           </div>
@@ -958,7 +1080,7 @@ const Checkout = () => {
           compra.
         </p>
         <Link
-          className="inline-flex min-h-12 items-center rounded-xl bg-gray-950 px-5 text-white"
+          className="inline-flex min-h-12 items-center rounded-xl bg-primary px-5 text-white"
           href="/cart"
         >
           Voltar ao carrinho
@@ -967,1107 +1089,894 @@ const Checkout = () => {
     );
   }
 
-  return (
-    <section className="mx-auto mt-16 min-h-[40vh] w-full max-w-6xl px-4 py-6 sm:px-6 md:mt-28 md:py-12">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-gray-950 md:text-4xl">
-            {checkoutStep === 1
-              ? "Seus dados"
-              : checkoutStep === 2
-                ? deliverySubstep === "address" && requiresDeliveryAddress
-                  ? "Endereço de entrega"
-                  : "Entrega"
-                : isWhatsAppOnly
-                  ? "Revisão do pedido"
-                  : "Pagamento"}
-          </h1>
-          <p className="mt-2 text-base text-gray-600">
-            {cartCount} {cartCount === 1 ? "item" : "itens"} no seu pedido
-          </p>
-        </div>
-        <Link
-          href="/"
-          className="text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 hover:text-black"
+  const contactSummary = (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 font-semibold text-ink">
+          <FiUser aria-hidden />
+          Contato
+        </h2>
+        <button
+          type="button"
+          onClick={() => {
+            if (customer) setEditingContact(true);
+            if (checkoutStep !== 1) handleStepChange(1);
+          }}
+          aria-label="Editar contato"
+          className="checkout-edit"
         >
-          Adicionar mais produtos
-        </Link>
+          Editar
+        </button>
       </div>
-      {paymentConfigured && (
-        <div className="mb-8 rounded-2xl border border-gray-100 bg-white px-4 py-5 shadow-sm sm:px-8">
-          <CheckoutStepper
-            currentStep={checkoutStep}
-            onStepChange={handleStepChange}
-          />
-        </div>
-      )}
-      {checkoutStep === 1 && (
-        <>
-          <CheckoutStepHeading
-            step="Etapa 1 de 3"
-            title="Como podemos falar com você?"
-            description={
-              customer
-                ? "Confira os dados que serão usados no pedido. Você pode editá-los no perfil antes de continuar."
-                : "Preencha seus dados para a loja confirmar o pedido. Você poderá revisar tudo antes de pagar."
-            }
-            className="my-4 px-1"
-          />
-          <CheckoutStepCard>
-            {!guestDraftLoaded ? (
-              <div
-                className="flex min-h-24 items-center justify-center gap-3 text-sm text-gray-600"
-                role="status"
-              >
-                <Spinner label="Preparando seus dados" /> Preparando seus dados…
-              </div>
-            ) : customer ? (
-              customerProfileLoading ? (
-                <div
-                  className="flex min-h-24 items-center justify-center gap-3 text-sm text-gray-600"
-                  role="status"
-                >
-                  <Spinner label="Carregando seus dados" /> Carregando seus
-                  dados de contato…
-                </div>
-              ) : customerProfileError ? (
-                <div
-                  className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
-                  role="alert"
-                >
-                  <p>Não foi possível carregar seus dados para esta compra.</p>
-                  <button
-                    type="button"
-                    onClick={fetchCustomers}
-                    className="mt-3 rounded-lg bg-gray-950 px-4 py-2 font-semibold text-white"
-                  >
-                    Tentar novamente
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-4">
-                    <h3 className="text-lg font-semibold text-gray-950">
-                      Contato
+      <div className="space-y-1 break-words text-sm text-muted">
+        <p className="font-medium text-ink">
+          {customer ? fullCustomer.name : guestContact.name}
+        </p>
+        <p>{customer ? fullCustomer.email : guestContact.email}</p>
+        <p>
+          {customer ? fullCustomer.phone : guestContact.phone} · CPF{" "}
+          {maskCpf(customer ? fullCustomer.cpf : guestContact.cpf)}
+        </p>
+      </div>
+    </>
+  );
+
+  const showFee =
+    checkoutStep > 1 &&
+    selectedShippingOption &&
+    selectedShippingOption.available !== false &&
+    hasValidDeliveryQuote &&
+    hasValidSelectedShipping;
+  return (
+    <main className="mx-auto mt-16 min-h-[55vh] w-full max-w-6xl px-4 py-6 sm:px-6 md:mt-28 md:py-10">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {checkoutStep === 1
+            ? "Seus dados"
+            : checkoutStep === 2
+              ? deliverySubstep === "address" && requiresDeliveryAddress
+                ? "Endereço de entrega"
+                : "Como quer receber?"
+              : isWhatsAppOnly
+                ? "Revisar pedido"
+                : "Pagamento"}
+        </h1>
+        <CheckoutStepper
+          currentStep={checkoutStep}
+          onStepChange={handleStepChange}
+          whatsapp={isWhatsAppOnly}
+          requiresAddress={requiresDeliveryAddress}
+          atAddress={atAddress}
+          onAddress={openAddress}
+        />
+      </header>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-7">
+        <div className="grid min-w-0 gap-4">
+          {checkoutStep === 1 && (
+            <>
+              <CheckoutStepCard>
+                {!customer && process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+                  <div className="mb-5">
+                    <div className="flex max-w-sm flex-col gap-3">
+                      <h3 className="text-lg font-semibold text-gray-950">
+                        Entrar com Google
+                      </h3>
+                      <GoogleLoginButton
+                        onCredential={handleGoogleCheckoutLogin}
+                      />
+                    </div>
+                    {googleLoginError && (
+                      <p role="alert" className="mt-3 text-sm text-red-700">
+                        {googleLoginError}
+                      </p>
+                    )}
+                    <div className="mt-5 flex items-center gap-3 text-sm text-gray-500">
+                      <span className="h-px flex-1 bg-gray-200" />
+                      ou
+                      <span className="h-px flex-1 bg-gray-200" />
+                    </div>
+                    <h3 className="mt-5 text-lg font-semibold text-gray-950">
+                      Comprar como convidado
                     </h3>
-                    <Link
-                      href={`/account?redirect=${encodeURIComponent("/checkout?step=1")}`}
-                      aria-label="Editar dados de contato"
-                      className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
-                    >
-                      Editar
-                    </Link>
                   </div>
-                  <div className="mt-3 grid gap-3 rounded-xl border-t border-gray-100 pt-3 text-sm sm:grid-cols-2">
-                    <p>
-                      <span className="block text-xs text-gray-500">Nome</span>
-                      <strong className="mt-1 block">
-                        {fullCustomer.name || "Não informado"}
-                      </strong>
-                    </p>
-                    <p>
-                      <span className="block text-xs text-gray-500">
-                        E-mail
-                      </span>
-                      <strong className="mt-1 block break-all">
-                        {fullCustomer.email || "Não informado"}
-                      </strong>
-                    </p>
-                    <p>
-                      <span className="block text-xs text-gray-500">
-                        Celular
-                      </span>
-                      <strong className="mt-1 block">
-                        {fullCustomer.phone || "Não informado"}
-                      </strong>
-                    </p>
-                    <p>
-                      <span className="block text-xs text-gray-500">CPF</span>
-                      <strong className="mt-1 block">
-                        {maskCpf(fullCustomer.cpf)}
-                      </strong>
-                    </p>
+                )}
+                {!guestDraftLoaded ? (
+                  <div
+                    className="flex min-h-24 items-center justify-center gap-3 text-sm text-gray-600"
+                    role="status"
+                  >
+                    <Spinner label="Preparando seus dados" /> Preparando seus
+                    dados…
                   </div>
-                  {!customerContactIsComplete && (
+                ) : customer &&
+                  (customerProfileLoading ||
+                    customerProfileError ||
+                    (!editingContact && customerContactIsComplete)) ? (
+                  customerProfileLoading ? (
                     <div
-                      className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+                      className="flex min-h-24 items-center justify-center gap-3 text-sm text-gray-600"
+                      role="status"
+                    >
+                      <Spinner label="Carregando seus dados" /> Carregando seus
+                      dados de contato…
+                    </div>
+                  ) : customerProfileError ? (
+                    <div
+                      className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
                       role="alert"
                     >
-                      <p className="font-semibold">
-                        Complete seu cadastro para continuar
+                      <p>
+                        Não foi possível carregar seus dados para esta compra.
                       </p>
-                      <p className="mt-1">
-                        Precisamos de nome, e-mail, celular com DDD e CPF válido
-                        para preparar o pedido.
-                      </p>
-                      <p className="mt-2">
-                        Edite seu cadastro no perfil e volte para continuar a
-                        compra.
-                      </p>
+                      <button
+                        type="button"
+                        onClick={fetchCustomers}
+                        className="mt-3 rounded-lg bg-primary px-4 py-2 font-semibold text-white"
+                      >
+                        Tentar novamente
+                      </button>
                     </div>
-                  )}
-                  <CheckoutStepFooter
-                    backAction={
-                      <button
-                        type="button"
-                        onClick={() => router.back()}
-                        className="inline-flex min-h-10 self-center items-center gap-2 text-sm font-medium text-gray-600 transition hover:text-gray-950 focus-visible:underline sm:self-start"
-                      >
-                        <FiArrowLeft aria-hidden="true" />
-                        Voltar
-                      </button>
-                    }
-                    nextAction={
-                      <button
-                        type="button"
-                        onClick={() => handleStepChange(2)}
-                        disabled={!customerContactIsComplete}
-                        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:w-auto"
-                      >
-                        Continuar para entrega{" "}
-                        <FiChevronRight className="ml-2" />
-                      </button>
-                    }
-                  />
-                </div>
-              )
-            ) : (
-              <form
-                onSubmit={handleGuestContactSubmit}
-                className="grid gap-4 sm:grid-cols-2"
-              >
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  Nome completo
-                  <input
-                    autoComplete="name"
-                    required
-                    maxLength={255}
-                    value={guestContact.name}
-                    onChange={(event) =>
-                      setGuestContact({
-                        ...guestContact,
-                        name: event.target.value,
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  E-mail
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    required
-                    maxLength={255}
-                    value={guestContact.email}
-                    onChange={(event) =>
-                      setGuestContact({
-                        ...guestContact,
-                        email: event.target.value,
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  Celular com DDD
-                  <input
-                    type="tel"
-                    autoComplete="tel"
-                    inputMode="tel"
-                    required
-                    minLength={10}
-                    maxLength={20}
-                    value={guestContact.phone}
-                    onChange={(event) => {
-                      setGuestContact({
-                        ...guestContact,
-                        phone: event.target.value,
-                      });
+                  ) : (
+                    <div className="space-y-4">
+                      {contactSummary}
+                      <CheckoutStepFooter
+                        backAction={
+                          <button
+                            type="button"
+                            onClick={() => router.push("/cart")}
+                            className="inline-flex min-h-11 self-center items-center gap-2 text-sm font-medium text-muted hover:text-ink"
+                          >
+                            <FiArrowLeft aria-hidden="true" />
+                            Voltar
+                          </button>
+                        }
+                        nextAction={
+                          <button
+                            type="button"
+                            onClick={() => handleStepChange(2)}
+                            disabled={!customerContactIsComplete}
+                            className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:w-auto"
+                          >
+                            Continuar para entrega{" "}
+                            <FiChevronRight className="ml-2" />
+                          </button>
+                        }
+                      />
+                    </div>
+                  )
+                ) : (
+                  <form
+                    onSubmit={handleGuestContactSubmit}
+                    onChange={() => {
                       setGuestContactError("");
+                      setInvalidField("");
                     }}
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  CPF
-                  <input
-                    inputMode="numeric"
-                    autoComplete="off"
-                    required
-                    maxLength={14}
-                    placeholder="Somente números"
-                    value={guestContact.cpf}
-                    onChange={(event) => {
-                      setGuestContact({
-                        ...guestContact,
-                        cpf: event.target.value.replace(/\D/g, "").slice(0, 11),
-                      });
-                      setGuestContactError("");
-                    }}
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                    aria-describedby="checkout-cpf-help"
-                    aria-invalid={Boolean(
-                      guestContactError && !isValidCpf(guestContact.cpf),
+                    className="grid min-w-0 gap-4 sm:grid-cols-2"
+                  >
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      Nome completo
+                      <input
+                        autoComplete="name"
+                        required
+                        maxLength={255}
+                        name="name"
+                        aria-invalid={invalidField === "name"}
+                        aria-describedby={
+                          invalidField === "name" ? "contact-error" : undefined
+                        }
+                        value={guestContact.name}
+                        onChange={(event) =>
+                          setGuestContact({
+                            ...guestContact,
+                            name: event.target.value,
+                          })
+                        }
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      E-mail
+                      <input
+                        type="email"
+                        autoComplete="email"
+                        readOnly={Boolean(customer)}
+                        required
+                        maxLength={255}
+                        name="email"
+                        aria-invalid={invalidField === "email"}
+                        aria-describedby={
+                          invalidField === "email" ? "contact-error" : undefined
+                        }
+                        value={guestContact.email}
+                        onChange={(event) =>
+                          setGuestContact({
+                            ...guestContact,
+                            email: event.target.value,
+                          })
+                        }
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      Celular com DDD
+                      <input
+                        type="tel"
+                        autoComplete="tel"
+                        inputMode="tel"
+                        required
+                        minLength={10}
+                        maxLength={20}
+                        name="phone"
+                        aria-invalid={invalidField === "phone"}
+                        aria-describedby={
+                          invalidField === "phone" ? "contact-error" : undefined
+                        }
+                        value={guestContact.phone}
+                        onChange={(event) => {
+                          setGuestContact({
+                            ...guestContact,
+                            phone: event.target.value,
+                          });
+                          setGuestContactError("");
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      CPF
+                      <input
+                        inputMode="numeric"
+                        autoComplete="off"
+                        required
+                        maxLength={14}
+                        placeholder="Somente números"
+                        name="cpf"
+                        aria-invalid={invalidField === "cpf"}
+                        aria-describedby={
+                          invalidField === "cpf" ? "contact-error" : undefined
+                        }
+                        value={guestContact.cpf}
+                        onChange={(event) => {
+                          setGuestContact({
+                            ...guestContact,
+                            cpf: event.target.value
+                              .replace(/\D/g, "")
+                              .slice(0, 11),
+                          });
+                          setGuestContactError("");
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    {guestContactError && (
+                      <p
+                        id="contact-error"
+                        className="text-sm font-medium text-red-700 sm:col-span-2"
+                        role="alert"
+                      >
+                        {guestContactError}
+                      </p>
                     )}
+                    <CheckoutStepFooter
+                      className="sm:col-span-2"
+                      backAction={
+                        <button
+                          type="button"
+                          onClick={() => router.push("/cart")}
+                          className="inline-flex min-h-11 self-center items-center gap-2 text-sm font-medium text-muted hover:text-ink"
+                        >
+                          <FiArrowLeft aria-hidden="true" />
+                          Voltar
+                        </button>
+                      }
+                      nextAction={
+                        <button
+                          type="submit"
+                          disabled={savingContact}
+                          className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white transition hover:bg-primary-hover sm:w-auto"
+                        >
+                          {savingContact
+                            ? "Salvando…"
+                            : contactChanged
+                              ? "Salvar e continuar"
+                              : "Continuar para entrega"}
+                          {!savingContact && (
+                            <FiChevronRight className="ml-2" />
+                          )}
+                        </button>
+                      }
+                    />
+                  </form>
+                )}
+              </CheckoutStepCard>
+            </>
+          )}
+          {canShip && checkoutStep === 2 && showShippingMethodStep && (
+            <CheckoutStepCard>
+              <div className="max-w-xl">
+                <label className="flex max-w-sm flex-col gap-1.5 text-sm font-medium text-gray-700">
+                  CEP de entrega
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    placeholder="00000-000"
+                    value={formatCep(guestAddress.zip)}
+                    onChange={(event) => {
+                      const zip = event.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, 8);
+                      if (zip === currentShippingZip) return;
+                      setGuestAddress({
+                        zip,
+                        street: "",
+                        number: "",
+                        district: "",
+                        city: "",
+                        state: "",
+                        reference: "",
+                      });
+                      setVerifiedShippingZip("");
+                    }}
+                    className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/10"
+                    maxLength={9}
+                    pattern="[0-9]{5}-?[0-9]{3}"
+                    aria-describedby="delivery-zip-help delivery-zip-status"
+                    aria-invalid={Boolean(shippingZipLookupError)}
                   />
                   <span
-                    id="checkout-cpf-help"
+                    id="delivery-zip-help"
                     className="text-xs font-normal text-gray-500"
                   >
-                    O CPF é necessário para o pagamento online. Informe os 11
-                    números.
+                    {canPickup
+                      ? "Só é necessário para receber em casa."
+                      : "Digite os 8 números do CEP."}
+                  </span>
+                  <span
+                    id="delivery-zip-status"
+                    className={`min-h-5 text-xs font-normal ${shippingZipLookupError ? "text-amber-700" : "text-gray-500"}`}
+                    role="status"
+                  >
+                    {shippingZipLookup ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Spinner label="Validando CEP" /> Validando CEP…
+                      </span>
+                    ) : shippingZipLookupError ? (
+                      shippingZipLookupError
+                    ) : hasValidShippingZip ? (
+                      "CEP confirmado."
+                    ) : (
+                      ""
+                    )}
                   </span>
                 </label>
-                {guestContactError && (
-                  <p
-                    className="text-sm font-medium text-red-700 sm:col-span-2"
-                    role="alert"
+                {shippingZipLookupError && (
+                  <button
+                    type="button"
+                    className="min-h-11 text-sm font-semibold text-primary"
+                    onClick={() => setZipAttempt((attempt) => attempt + 1)}
                   >
-                    {guestContactError}
-                  </p>
+                    Consultar CEP novamente
+                  </button>
+                )}
+              </div>
+            </CheckoutStepCard>
+          )}
+          {customer &&
+            checkoutStep === 2 &&
+            showShippingMethodStep &&
+            (customerProfileLoading ? (
+              <div
+                className="my-2 flex min-h-20 items-center justify-center gap-3 store-card p-5 text-sm text-gray-600 shadow-sm"
+                role="status"
+                aria-live="polite"
+              >
+                <Spinner label="Carregando seus dados" /> Carregando seus dados
+                de contato e entrega…
+              </div>
+            ) : customerProfileError ? (
+              <div
+                className="my-2 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-900"
+                role="alert"
+              >
+                <p>Não foi possível carregar seus dados para esta compra.</p>
+                <button
+                  type="button"
+                  onClick={fetchCustomers}
+                  className="self-start rounded-lg bg-primary px-4 py-2 font-semibold text-white"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : null)}
+          <CheckoutStepCard
+            className={
+              checkoutStep === 2 &&
+              showShippingMethodStep &&
+              (canPickup || hasValidShippingZip || !canShip)
+                ? "flex w-full flex-col gap-4"
+                : "hidden"
+            }
+          >
+            {!customerProfileLoading &&
+              !customerProfileError &&
+              !canPickup &&
+              !canShip && (
+                <div
+                  className="mb-2 flex gap-3 rounded-xl border border-yellow-200 bg-yellow-50 p-4 text-yellow-900"
+                  role="status"
+                >
+                  <FiAlertCircle className="mt-1 text-xl shrink-0" />
+                  <div>
+                    <p>
+                      A loja ainda não oferece entrega ou retirada. Tente
+                      novamente mais tarde.
+                    </p>
+                    <Link
+                      href="/cart"
+                      className="mt-2 inline-block font-medium underline"
+                    >
+                      Voltar ao carrinho
+                    </Link>
+                  </div>
+                </div>
+              )}
+            <div
+              className={
+                checkoutStep === 2 &&
+                showShippingMethodStep &&
+                (canPickup || hasValidShippingZip)
+                  ? ""
+                  : "hidden"
+              }
+            >
+              <div className="flex w-full flex-col justify-between items-stretch gap-2">
+                <div className="flex w-full flex-col items-stretch justify-center gap-2">
+                  <h2 className="font-semibold text-gray-950">
+                    Opções de recebimento
+                  </h2>
+                  {shippingOptions.map((option) => (
+                    <label
+                      key={option.method}
+                      className={`flex w-full flex-col gap-3 rounded-xl border p-4 transition ${selectedShippingOption?.method === option.method ? "border-primary bg-canvas ring-1 ring-primary" : "border-gray-200 bg-white hover:border-gray-300"} ${option.available === false ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
+                    >
+                      <span className="flex items-start gap-3">
+                        <input
+                          type="radio"
+                          name="shipping"
+                          value={option.method}
+                          disabled={option.available === false}
+                          onChange={() => {
+                            setShippingManuallySelected(true);
+                            setShippingMethod(option.method);
+                            setShippingLabel(option.label);
+                            setFrete(option.fee);
+                          }}
+                          checked={
+                            selectedShippingOption?.method === option.method
+                          }
+                          className="mt-1 h-4 w-4 accent-primary"
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="flex flex-wrap items-center justify-between gap-2">
+                            <strong>{option.label}</strong>
+                            <strong className="text-sm">
+                              {option.method === "local_delivery" &&
+                              quoteLoading ? (
+                                <span className="inline-flex items-center gap-2">
+                                  <Spinner label="Calculando frete" />
+                                  Calculando…
+                                </span>
+                              ) : option.method === "local_delivery" &&
+                                !deliveryQuote?.available ? (
+                                deliveryQuote?.available === false ? (
+                                  "Indisponível"
+                                ) : (
+                                  "Consultar CEP"
+                                )
+                              ) : option.fee > 0 ? (
+                                formatCurrency(option.fee)
+                              ) : (
+                                "Grátis"
+                              )}
+                            </strong>
+                          </span>
+                          {option.method !== "pickup" && (
+                            <span className="text-sm text-muted">
+                              {option.description}
+                            </span>
+                          )}
+                          {option.method === "pickup" &&
+                            selectedShippingOption?.method === "pickup" && (
+                              <span className="break-words text-sm text-muted">
+                                {pickupAddressLabel}
+                                {pickupAddress?.reference &&
+                                  " · " + pickupAddress.reference}
+                              </span>
+                            )}
+                          {option.method === "local_delivery" &&
+                            selectedShippingOption?.method ===
+                              "local_delivery" &&
+                            !quoteLoading &&
+                            hasValidShippingZip &&
+                            !deliveryQuote?.available && (
+                              <span
+                                role="status"
+                                className="text-sm text-amber-800"
+                              >
+                                {deliveryQuote?.message ||
+                                  "Confira o CEP de entrega."}
+                              </span>
+                            )}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                  {storeInfo?.melhorEnvioConfigured &&
+                    melhorEnvioQuoteLoading && (
+                      <p className="inline-flex items-center gap-2 text-sm text-gray-500">
+                        <Spinner label="Calculando opções do Melhor Envio" />
+                        Calculando opções de entrega…
+                      </p>
+                    )}
+                  {hasValidShippingZip &&
+                    !melhorEnvioQuoteLoading &&
+                    !shippingOptions.length && (
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                        role="status"
+                      >
+                        <span>Sem opções de entrega para este CEP.</span>
+                        <button
+                          type="button"
+                          className="min-h-11 font-semibold text-primary"
+                          onClick={() =>
+                            setZipAttempt((attempt) => attempt + 1)
+                          }
+                        >
+                          Consultar novamente
+                        </button>
+                      </div>
+                    )}
+                  {shouldShowFreeShippingProgress && (
+                    <div className="mt-2 w-full rounded-xl border border-gray-100 bg-gray-50 p-4">
+                      <div className="mb-2 flex flex-col gap-1 text-sm md:flex-row md:items-center md:justify-between">
+                        <span className="font-semibold text-gray-800">
+                          {isFreeLocalDelivery
+                            ? "Você ganhou frete grátis na entrega local"
+                            : `Faltam ${formatCurrency(
+                                freeShippingRemaining,
+                              )} para frete grátis`}
+                        </span>
+                        <span className="text-gray-500">
+                          A partir de {formatCurrency(freeShippingMinAmount)}
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-gray-100">
+                        <div
+                          className="h-full rounded-full bg-black-1000 transition-all"
+                          style={{ width: `${freeShippingProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-3 flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        deliverySubstep === "address"
+                          ? setDeliverySubstep("method")
+                          : isWhatsAppOnly
+                            ? router.push("/cart")
+                            : handleStepChange(1)
+                      }
+                      className="inline-flex min-h-11 self-center items-center gap-2 text-sm font-medium text-muted hover:text-ink"
+                    >
+                      <FiArrowLeft aria-hidden="true" />
+                      <span className="sm:hidden">
+                        {deliverySubstep === "address"
+                          ? "Voltar às opções de entrega"
+                          : isWhatsAppOnly
+                            ? "Voltar ao carrinho"
+                            : "Voltar para contato"}
+                      </span>
+                      <span className="hidden sm:inline">Voltar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStepChange(3)}
+                      disabled={!canContinueFromShippingMethod}
+                      className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:w-auto"
+                    >
+                      {requiresDeliveryAddress
+                        ? "Conferir endereço"
+                        : isWhatsAppOnly
+                          ? "Revisar pedido"
+                          : "Continuar para pagamento"}
+                      <FiChevronRight className="ml-2" />
+                    </button>
+                  </div>
+                  {shippingOptions.length > 0 &&
+                    !canContinueFromShippingMethod &&
+                    hasValidShippingZip &&
+                    !(
+                      selectedDeliveryBlocked &&
+                      deliveryQuote?.available === false
+                    ) && (
+                      <p className="text-sm text-amber-700" role="status">
+                        {selectedDeliveryBlocked && quoteLoading
+                          ? "Calculando a entrega…"
+                          : !hasValidSelectedShipping
+                            ? "Esta opção está indisponível no momento."
+                            : "Aguarde a cotação de frete para continuar."}
+                      </p>
+                    )}
+                </div>
+              </div>
+            </div>
+          </CheckoutStepCard>
+          {atAddress && (
+            <CheckoutStepCard>
+              <fieldset className="min-w-0" disabled={savingAddress}>
+                <div className="mb-5 flex items-center justify-between gap-3 border-b border-line pb-4">
+                  <div className="flex items-center gap-2 font-medium text-ink">
+                    <FiMapPin aria-hidden /> CEP {formatCep(address.zip)}
+                  </div>
+                  <button
+                    type="button"
+                    className="checkout-edit"
+                    onClick={() => handleStepChange(2)}
+                  >
+                    Alterar CEP
+                  </button>
+                </div>
+                {!editingAddress && missingCheckoutFields.length === 0 ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 break-words text-sm leading-6 text-muted">
+                      <h2 className="text-base font-semibold text-ink">
+                        {address.street}, {address.number}
+                      </h2>
+                      {address.reference && <p>{address.reference}</p>}
+                      <p>{address.district}</p>
+                      <p>
+                        {address.city} · {address.state}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="checkout-edit"
+                      aria-label="Editar endereço"
+                      onClick={() => setEditingAddress(true)}
+                    >
+                      Editar
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700 sm:col-span-2">
+                      Rua ou avenida
+                      <input
+                        autoComplete="address-line1"
+                        required
+                        maxLength={255}
+                        value={guestAddress.street}
+                        onChange={(event) => {
+                          setEditingAddress(true);
+                          setGuestAddress({
+                            ...guestAddress,
+                            street: event.target.value,
+                          });
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      Número
+                      <input
+                        autoComplete="address-line2"
+                        required
+                        inputMode="numeric"
+                        value={guestAddress.number}
+                        onChange={(event) => {
+                          setEditingAddress(true);
+                          setGuestAddress({
+                            ...guestAddress,
+                            number: event.target.value.replace(/\D/g, ""),
+                          });
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      Bairro
+                      <input
+                        autoComplete="address-level3"
+                        required
+                        maxLength={120}
+                        value={guestAddress.district}
+                        onChange={(event) => {
+                          setEditingAddress(true);
+                          setGuestAddress({
+                            ...guestAddress,
+                            district: event.target.value,
+                          });
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      Cidade
+                      <input
+                        autoComplete="address-level2"
+                        required
+                        maxLength={120}
+                        value={guestAddress.city}
+                        onChange={(event) => {
+                          setEditingAddress(true);
+                          setGuestAddress({
+                            ...guestAddress,
+                            city: event.target.value,
+                          });
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                      Estado (UF)
+                      <input
+                        autoComplete="address-level1"
+                        required
+                        maxLength={2}
+                        value={guestAddress.state}
+                        onChange={(event) => {
+                          setEditingAddress(true);
+                          setGuestAddress({
+                            ...guestAddress,
+                            state: event.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z]/g, ""),
+                          });
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 font-normal uppercase outline-none focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700 sm:col-span-2">
+                      Complemento ou referência{" "}
+                      <span className="font-normal text-gray-500">
+                        (opcional)
+                      </span>
+                      <input
+                        autoComplete="address-line2"
+                        maxLength={255}
+                        value={guestAddress.reference}
+                        onChange={(event) => {
+                          setEditingAddress(true);
+                          setGuestAddress({
+                            ...guestAddress,
+                            reference: event.target.value,
+                          });
+                        }}
+                        className="h-[var(--control-height)] w-full min-w-0 rounded-xl border border-gray-300 px-3 text-base font-normal outline-none aria-invalid:border-red-600 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                      />
+                    </label>
+                  </div>
                 )}
                 <CheckoutStepFooter
-                  className="sm:col-span-2"
                   backAction={
                     <button
                       type="button"
-                      onClick={() => router.back()}
-                      className="inline-flex min-h-10 self-center items-center gap-2 text-sm font-medium text-gray-600 transition hover:text-gray-950 focus-visible:underline sm:self-start"
+                      onClick={() => handleStepChange(2)}
+                      className="inline-flex min-h-11 self-center items-center gap-2 text-sm font-medium text-muted hover:text-ink"
                     >
                       <FiArrowLeft aria-hidden="true" />
                       Voltar
                     </button>
                   }
-                  middleAction={
-                    <Link
-                      href={`/login?redirect=${encodeURIComponent("/checkout")}`}
-                      className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-green-600 px-5 font-semibold text-white transition hover:bg-green-700 sm:w-auto"
-                    >
-                      Entrar ou criar conta <FiLogIn className="ml-2" />
-                    </Link>
-                  }
                   nextAction={
                     <button
-                      type="submit"
-                      className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 sm:w-auto"
+                      type="button"
+                      onClick={confirmAddress}
+                      disabled={!canProceedWithSelectedShipping}
+                      className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:w-auto"
                     >
-                      Continuar para entrega <FiChevronRight className="ml-2" />
+                      {savingAddress
+                        ? "Salvando…"
+                        : addressChanged
+                          ? "Salvar e continuar"
+                          : isWhatsAppOnly
+                            ? "Revisar pedido"
+                            : "Continuar para pagamento"}{" "}
+                      <FiChevronRight className="ml-2" />
                     </button>
                   }
                 />
-              </form>
-            )}
-          </CheckoutStepCard>
-        </>
-      )}
-      {checkoutStep === 2 && (
-        <CheckoutStepHeading
-          step={isWhatsAppOnly ? "Etapa 1 de 2" : "Etapa 2 de 3"}
-          title={
-            deliverySubstep === "address" && requiresDeliveryAddress
-              ? "Para onde enviaremos o pedido?"
-              : canPickup
-                ? "Como quer receber o pedido?"
-                : "Informe seu CEP e escolha o tipo de entrega"
-          }
-          description={
-            deliverySubstep === "address" && requiresDeliveryAddress
-              ? "Confira onde o pedido será recebido."
-              : canPickup
-                ? canShip
-                  ? "Retire na loja ou informe seu CEP para consultar a entrega em casa."
-                  : "Confira o endereço de retirada na loja."
-                : "Vamos consultar as opções de entrega disponíveis para sua região."
-          }
-          className="my-4 px-1"
-        />
-      )}
-      {canShip && !customer && checkoutStep === 2 && showShippingMethodStep && (
-        <CheckoutStepCard>
-          <div className="max-w-xl">
-            <h2 className="font-semibold text-gray-950">Destino de envio</h2>
-            <label className="mt-4 flex max-w-sm flex-col gap-1.5 text-sm font-medium text-gray-700">
-              CEP
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="postal-code"
-                placeholder="00000-000"
-                value={formatCep(guestAddress.zip)}
-                onChange={(event) => {
-                  const zip = event.target.value.replace(/\D/g, "").slice(0, 8);
-                  if (zip === currentShippingZip) return;
-                  setGuestAddress({
-                    zip,
-                    street: "",
-                    number: "",
-                    district: "",
-                    city: "",
-                    state: "",
-                    reference: "",
-                  });
-                  setVerifiedShippingZip("");
-                }}
-                className="min-h-12 rounded-lg border border-gray-300 px-3 text-base font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                maxLength={9}
-                pattern="[0-9]{5}-?[0-9]{3}"
-                aria-describedby="delivery-zip-help delivery-zip-status"
-                aria-invalid={Boolean(shippingZipLookupError)}
-              />
-              <span
-                id="delivery-zip-help"
-                className="text-xs font-normal text-gray-500"
-              >
-                {canPickup
-                  ? "Só é necessário para receber em casa."
-                  : "Digite os 8 números do CEP."}
-              </span>
-              <span
-                id="delivery-zip-status"
-                className={`min-h-5 text-xs font-normal ${shippingZipLookupError ? "text-amber-700" : "text-gray-500"}`}
-                role="status"
-              >
-                {shippingZipLookup ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Spinner label="Validando CEP" /> Validando CEP…
-                  </span>
-                ) : shippingZipLookupError ? (
-                  shippingZipLookupError
-                ) : hasValidShippingZip ? (
-                  "CEP confirmado."
-                ) : (
-                  ""
+                {!canProceedWithSelectedShipping && (
+                  <p className="mt-3 text-sm text-amber-700" role="status">
+                    {missingCheckoutFields.includes("número") &&
+                    guestAddress.number
+                      ? "Informe um número de endereço válido."
+                      : "Complete o endereço para continuar."}
+                  </p>
                 )}
-              </span>
-            </label>
-          </div>
-        </CheckoutStepCard>
-      )}
-      {customer &&
-        checkoutStep === 2 &&
-        showShippingMethodStep &&
-        (customerProfileLoading ? (
-          <div
-            className="my-2 flex min-h-20 items-center justify-center gap-3 rounded-2xl border border-gray-100 bg-white p-5 text-sm text-gray-600 shadow-sm"
-            role="status"
-            aria-live="polite"
-          >
-            <Spinner label="Carregando seus dados" /> Carregando seus dados de
-            contato e entrega…
-          </div>
-        ) : customerProfileError ? (
-          <div
-            className="my-2 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-900"
-            role="alert"
-          >
-            <p>Não foi possível carregar seus dados para esta compra.</p>
-            <button
-              type="button"
-              onClick={fetchCustomers}
-              className="self-start rounded-lg bg-gray-950 px-4 py-2 font-semibold text-white"
-            >
-              Tentar novamente
-            </button>
-          </div>
-        ) : null)}
-      <CheckoutStepCard
-        className={
-          checkoutStep === 2 && showShippingMethodStep
-            ? "flex w-full flex-col gap-4"
-            : "hidden"
-        }
-      >
-        {canShip &&
-          customer &&
-          !customerProfileLoading &&
-          !customerProfileError && (
-            <section className="mb-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xs font-medium text-gray-500">
-                    CEP do seu endereço salvo
+              </fieldset>
+            </CheckoutStepCard>
+          )}
+          {checkoutStep === 3 && (
+            <div className="store-card min-w-0 divide-y divide-line px-5 sm:px-6">
+              {paymentConfigured && (
+                <section className="py-4">{contactSummary}</section>
+              )}
+              <section className="py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="flex items-center gap-2 font-semibold text-ink">
+                    <FiTruck aria-hidden />
+                    {selectedShippingOption?.label ||
+                      shippingLabel ||
+                      "Entrega"}
                   </h2>
-                  <p className="mt-1 font-semibold text-gray-900">
-                    {formatCep(address?.zip) || "CEP não informado"}
-                  </p>
-                  {shippingZipLookup && (
-                    <p className="mt-1 text-xs text-gray-500" role="status">
-                      Validando CEP…
-                    </p>
-                  )}
-                  {shippingZipLookupError && (
-                    <p className="mt-1 text-xs text-amber-700" role="alert">
-                      {shippingZipLookupError}
-                    </p>
-                  )}
-                </div>
-                <Link
-                  href={`/account?redirect=${encodeURIComponent("/checkout?step=2")}`}
-                  className="inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 transition hover:border-gray-500"
-                >
-                  Alterar CEP no perfil
-                </Link>
-              </div>
-            </section>
-          )}
-        {!customerProfileLoading &&
-          !customerProfileError &&
-          !canPickup &&
-          !canShip && (
-            <div
-              className="mb-2 flex gap-3 rounded-xl border border-yellow-200 bg-yellow-50 p-4 text-yellow-900"
-              role="status"
-            >
-              <FiAlertCircle className="mt-1 text-xl shrink-0" />
-              <div>
-                <p>
-                  A loja ainda não oferece entrega ou retirada. Tente novamente
-                  mais tarde.
-                </p>
-                <Link
-                  href="/cart"
-                  className="mt-2 inline-block font-medium underline"
-                >
-                  Voltar ao carrinho
-                </Link>
-              </div>
-            </div>
-          )}
-        <div
-          className={
-            checkoutStep === 2 &&
-            showShippingMethodStep &&
-            (canPickup || hasValidShippingZip)
-              ? ""
-              : "hidden"
-          }
-        >
-          <div className="flex w-full flex-col justify-between items-stretch gap-2">
-            <div className="flex w-full flex-col items-stretch justify-center gap-2">
-              <h2 className="font-semibold text-gray-950">
-                Opções de recebimento
-              </h2>
-              {shippingOptions.map((option) => (
-                <label
-                  key={option.method}
-                  className={`flex w-full flex-col gap-3 rounded-xl border p-4 transition ${selectedShippingOption?.method === option.method ? "border-green-200 bg-green-50" : "border-gray-200 bg-white hover:border-gray-300"} ${option.available === false ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
-                >
-                  <span className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="shipping"
-                      value={option.method}
-                      disabled={option.available === false}
-                      onChange={() => {
-                        setShippingManuallySelected(true);
-                        setShippingMethod(option.method);
-                        setShippingLabel(option.label);
-                        setFrete(option.fee);
-                      }}
-                      checked={selectedShippingOption?.method === option.method}
-                      className="mt-1 h-4 w-4 accent-green-700"
-                    />
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="flex flex-wrap items-center justify-between gap-2">
-                        <strong>{option.label}</strong>
-                        <strong className="text-sm">
-                          {option.method === "local_delivery" &&
-                          quoteLoading ? (
-                            <span className="inline-flex items-center gap-2">
-                              <Spinner label="Calculando frete" />
-                              Calculando…
-                            </span>
-                          ) : option.method === "local_delivery" &&
-                            !deliveryQuote?.available ? (
-                            deliveryQuote?.available === false ? (
-                              "Indisponível"
-                            ) : (
-                              "Consultar CEP"
-                            )
-                          ) : option.fee > 0 ? (
-                            formatCurrency(option.fee)
-                          ) : (
-                            "Grátis"
-                          )}
-                        </strong>
-                      </span>
-                      <span className="text-sm text-gray-500">
-                        {option.description}
-                      </span>
-                      {option.method === "local_delivery" &&
-                        freeShippingMinAmount > 0 && (
-                          <span className="text-xs font-medium text-green-700">
-                            {isFreeLocalDelivery
-                              ? "Frete grátis aplicado"
-                              : `Frete grátis a partir de ${formatCurrency(freeShippingMinAmount)} na área atendida`}
-                          </span>
-                        )}
-                    </span>
-                  </span>
-                  {selectedShippingOption?.method === option.method && (
-                    <span className="ml-7 block border-t border-gray-200/80 pt-3 text-sm">
-                      {option.method === "pickup" ? (
-                        <span className="flex flex-col gap-1">
-                          <strong className="text-gray-800">
-                            Endereço para retirada
-                          </strong>
-                          <span
-                            className={
-                              pickupAddressConfigured
-                                ? "text-gray-600"
-                                : "text-amber-700"
-                            }
-                          >
-                            {pickupAddressLabel}
-                          </span>
-                          {pickupAddress?.reference && (
-                            <span className="text-gray-500">
-                              Referência: {pickupAddress.reference}
-                            </span>
-                          )}
-                        </span>
-                      ) : option.method.startsWith("melhor_envio:") ? (
-                        <span className="flex flex-col gap-1">
-                          <span className="text-gray-600">
-                            Cotação calculada pelo Melhor Envio com base no CEP
-                            e nos dados dos produtos.
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="flex flex-col gap-1">
-                          <span
-                            className={
-                              deliveryQuote?.available
-                                ? "text-gray-600"
-                                : "text-amber-700"
-                            }
-                            role={
-                              !deliveryQuote?.available && !quoteLoading
-                                ? "alert"
-                                : undefined
-                            }
-                          >
-                            {quoteLoading ? (
-                              <span className="inline-flex items-center gap-2">
-                                <Spinner label="Calculando distância" />
-                                Calculando distância aproximada pelo CEP…
-                              </span>
-                            ) : deliveryQuote?.available ? (
-                              `Distância aproximada: ${deliveryQuote.distanceKm} km${localDeliveryEtaLabel ? ` · Prazo: ${localDeliveryEtaLabel}` : ""}.`
-                            ) : (
-                              deliveryQuote?.message ||
-                              (customer
-                                ? "Confira se há um CEP de entrega salvo na sua conta."
-                                : "Informe seu CEP acima para consultar a entrega.")
-                            )}
-                          </span>
-                          {deliveryQuote?.available && (
-                            <span className="text-gray-500">
-                              O cálculo é aproximado e pode não refletir o
-                              trajeto pelas ruas.
-                            </span>
-                          )}
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </label>
-              ))}
-              {storeInfo?.melhorEnvioConfigured && melhorEnvioQuoteLoading && (
-                <p className="inline-flex items-center gap-2 text-sm text-gray-500">
-                  <Spinner label="Calculando opções do Melhor Envio" />
-                  Calculando opções do Melhor Envio…
-                </p>
-              )}
-              {storeInfo?.melhorEnvioConfigured &&
-                !melhorEnvioQuoteLoading &&
-                melhorEnvioQuoteError && (
-                  <div
-                    className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-                    role="alert"
-                  >
-                    {melhorEnvioQuoteError}
-                  </div>
-                )}
-              {shouldShowFreeShippingProgress && (
-                <div className="mt-2 w-full rounded-xl border border-gray-100 bg-gray-50 p-4">
-                  <div className="mb-2 flex flex-col gap-1 text-sm md:flex-row md:items-center md:justify-between">
-                    <span className="font-semibold text-gray-800">
-                      {isFreeLocalDelivery
-                        ? "Você ganhou frete grátis na entrega local"
-                        : `Faltam ${formatCurrency(
-                            freeShippingRemaining,
-                          )} para frete grátis`}
-                    </span>
-                    <span className="text-gray-500">
-                      A partir de {formatCurrency(freeShippingMinAmount)}
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-                    <div
-                      className="h-full rounded-full bg-black-1000 transition-all"
-                      style={{ width: `${freeShippingProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-              <div className="mt-3 flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <button
-                  type="button"
-                  onClick={() =>
-                    deliverySubstep === "address"
-                      ? setDeliverySubstep("method")
-                      : isWhatsAppOnly
-                        ? router.push("/cart")
-                        : handleStepChange(1)
-                  }
-                  className="inline-flex min-h-10 self-center items-center gap-2 text-sm font-medium text-gray-600 transition hover:text-gray-950 focus-visible:underline sm:self-start"
-                >
-                  <FiArrowLeft aria-hidden="true" />
-                  <span className="sm:hidden">
-                    {deliverySubstep === "address"
-                      ? "Voltar às opções de entrega"
-                      : isWhatsAppOnly
-                        ? "Voltar ao carrinho"
-                        : "Voltar para contato"}
-                  </span>
-                  <span className="hidden sm:inline">Voltar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (requiresDeliveryAddress) {
-                      setDeliverySubstep("address");
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    } else {
-                      handleStepChange(3);
-                    }
-                  }}
-                  disabled={!canContinueFromShippingMethod}
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:w-auto"
-                >
-                  {requiresDeliveryAddress
-                    ? "Continuar para endereço"
-                    : isWhatsAppOnly
-                      ? "Revisar pedido"
-                      : "Continuar para pagamento"}
-                  <FiChevronRight className="ml-2" />
-                </button>
-              </div>
-              {shippingOptions.length > 0 &&
-                !canContinueFromShippingMethod &&
-                hasValidShippingZip &&
-                !(
-                  selectedDeliveryBlocked && deliveryQuote?.available === false
-                ) && (
-                  <p className="text-sm text-amber-700" role="status">
-                    {selectedDeliveryBlocked && quoteLoading
-                      ? "Calculando a entrega…"
-                      : !hasValidSelectedShipping
-                        ? "Esta opção está indisponível no momento."
-                        : "Aguarde a cotação de frete para continuar."}
-                  </p>
-                )}
-            </div>
-          </div>
-        </div>
-      </CheckoutStepCard>
-      {checkoutStep === 2 &&
-        deliverySubstep === "address" &&
-        requiresDeliveryAddress && (
-          <CheckoutStepCard>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="text-lg font-semibold text-gray-950">Entrega</h3>
-                {customer && (
-                  <Link
-                    href={`/account?redirect=${encodeURIComponent("/checkout?step=2&substep=address")}`}
-                    aria-label="Editar endereço"
-                    className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
-                  >
-                    Editar
-                  </Link>
-                )}
-              </div>
-            </div>
-            {customer ? (
-              <div className="mt-3 grid gap-3 rounded-xl border-t border-gray-100 pt-3 text-sm sm:grid-cols-2">
-                <div className="grid gap-4 rounded-xl text-sm sm:grid-cols-2">
-                  <p className="sm:col-span-2">
-                    <span className="block text-xs text-gray-500">
-                      Endereço
-                    </span>
-                    <strong className="mt-1 block">
-                      {address?.street || "Rua não informada"},{" "}
-                      {address?.number || "s/n"}
-                    </strong>
-                  </p>
-                  <p>
-                    <span className="block text-xs text-gray-500">Bairro</span>
-                    <strong className="mt-1 block">
-                      {address?.district || "Não informado"}
-                    </strong>
-                  </p>
-                  <p>
-                    <span className="block text-xs text-gray-500">
-                      Cidade/UF
-                    </span>
-                    <strong className="mt-1 block">
-                      {address?.city || "Não informada"}/
-                      {address?.state || "--"}
-                    </strong>
-                  </p>
-                  {address?.reference && (
-                    <p className="sm:col-span-2">
-                      <span className="block text-xs text-gray-500">
-                        Referência
-                      </span>
-                      <strong className="mt-1 block">
-                        {address.reference}
-                      </strong>
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700 sm:col-span-2">
-                  Rua ou avenida
-                  <input
-                    autoComplete="address-line1"
-                    required
-                    maxLength={255}
-                    value={guestAddress.street}
-                    onChange={(event) =>
-                      setGuestAddress({
-                        ...guestAddress,
-                        street: event.target.value,
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  Número
-                  <input
-                    autoComplete="address-line2"
-                    required
-                    inputMode="numeric"
-                    value={guestAddress.number}
-                    onChange={(event) =>
-                      setGuestAddress({
-                        ...guestAddress,
-                        number: event.target.value.replace(/\D/g, ""),
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  Bairro
-                  <input
-                    autoComplete="address-level3"
-                    required
-                    maxLength={120}
-                    value={guestAddress.district}
-                    onChange={(event) =>
-                      setGuestAddress({
-                        ...guestAddress,
-                        district: event.target.value,
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  Cidade
-                  <input
-                    autoComplete="address-level2"
-                    required
-                    maxLength={120}
-                    value={guestAddress.city}
-                    onChange={(event) =>
-                      setGuestAddress({
-                        ...guestAddress,
-                        city: event.target.value,
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-                  Estado (UF)
-                  <input
-                    autoComplete="address-level1"
-                    required
-                    maxLength={2}
-                    value={guestAddress.state}
-                    onChange={(event) =>
-                      setGuestAddress({
-                        ...guestAddress,
-                        state: event.target.value
-                          .toUpperCase()
-                          .replace(/[^A-Z]/g, ""),
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal uppercase outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700 sm:col-span-2">
-                  Complemento ou referência{" "}
-                  <span className="font-normal text-gray-500">(opcional)</span>
-                  <input
-                    autoComplete="address-line2"
-                    maxLength={255}
-                    value={guestAddress.reference}
-                    onChange={(event) =>
-                      setGuestAddress({
-                        ...guestAddress,
-                        reference: event.target.value,
-                      })
-                    }
-                    className="min-h-12 rounded-lg border border-gray-300 px-3 font-normal outline-none focus:border-gray-800 focus:ring-2 focus:ring-gray-200"
-                  />
-                </label>
-              </div>
-            )}
-            <CheckoutStepFooter
-              backAction={
-                <button
-                  type="button"
-                  onClick={() => setDeliverySubstep("method")}
-                  className="inline-flex min-h-10 self-center items-center gap-2 text-sm font-medium text-gray-600 transition hover:text-gray-950 focus-visible:underline sm:self-start"
-                >
-                  <FiArrowLeft aria-hidden="true" />
-                  Voltar
-                </button>
-              }
-              nextAction={
-                <button
-                  type="button"
-                  onClick={() => handleStepChange(3)}
-                  disabled={!canProceedWithSelectedShipping}
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:w-auto"
-                >
-                  {isWhatsAppOnly
-                    ? "Revisar pedido"
-                    : "Continuar para pagamento"}{" "}
-                  <FiChevronRight className="ml-2" />
-                </button>
-              }
-            />
-            {!canProceedWithSelectedShipping && (
-              <p className="mt-3 text-sm text-amber-700" role="status">
-                {customer &&
-                !customerProfileLoading &&
-                !customerProfileError &&
-                !address?.street
-                  ? "Adicione um endereço de entrega no seu perfil para continuar."
-                  : missingCheckoutFields.includes("número") &&
-                      guestAddress.number
-                    ? "Informe um número de endereço válido."
-                    : "Preencha os campos obrigatórios do endereço para continuar."}
-              </p>
-            )}
-          </CheckoutStepCard>
-        )}
-      {checkoutStep === 3 && (
-        <div className="my-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="flex flex-col gap-4">
-            <CheckoutStepHeading
-              step={isWhatsAppOnly ? "Etapa 2 de 2" : "Etapa 3 de 3"}
-              title={isWhatsAppOnly ? "Revise seu pedido" : "Revise seus dados"}
-              description={
-                isWhatsAppOnly
-                  ? "Confira os itens e a forma de recebimento antes de abrir o WhatsApp."
-                  : "Confira o contato e a entrega antes de finalizar o pedido."
-              }
-              className="my-4 px-1"
-            />
-            {paymentConfigured && (
-              <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-                <div className="flex items-center justify-between gap-4">
-                  <h3 className="text-lg font-semibold text-gray-950">
-                    Contato
-                  </h3>
                   <button
                     type="button"
-                    onClick={() => handleStepChange(1)}
-                    aria-label="Editar contato"
-                    className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
+                    onClick={() => handleStepChange(2)}
+                    aria-label="Editar entrega"
+                    className="checkout-edit"
                   >
                     Editar
                   </button>
                 </div>
-                <dl className="mt-3 grid gap-x-6 gap-y-3 border-t border-gray-100 pt-3 text-sm sm:grid-cols-2">
-                  <div className="min-w-0">
-                    <dt className="text-xs text-gray-500">Nome</dt>
-                    <dd className="mt-0.5 break-words font-medium text-gray-900">
-                      {customer ? fullCustomer.name : guestContact.name}
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-xs text-gray-500">E-mail</dt>
-                    <dd className="mt-0.5 break-all font-medium text-gray-900">
-                      {customer ? fullCustomer.email : guestContact.email}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-gray-500">Celular</dt>
-                    <dd className="mt-0.5 font-medium text-gray-900">
-                      {customer ? fullCustomer.phone : guestContact.phone}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-gray-500">CPF</dt>
-                    <dd className="mt-0.5 font-medium text-gray-900">
-                      {maskCpf(customer ? fullCustomer.cpf : guestContact.cpf)}
-                    </dd>
-                  </div>
-                </dl>
+                <div>
+                  {selectedShippingOption?.method === "pickup" ? (
+                    <div className="mt-2 break-words text-sm leading-5 text-gray-600">
+                      <p>{pickupAddressLabel}</p>
+                      {pickupAddress?.reference && (
+                        <p>Referência: {pickupAddress.reference}</p>
+                      )}
+                    </div>
+                  ) : requiresDeliveryAddress && address ? (
+                    <div className="mt-2 break-words text-sm leading-5 text-gray-600">
+                      <p>
+                        {address.street}, {address.number} · {address.district}
+                      </p>
+                      <p>
+                        {address.city}/{address.state} · CEP{" "}
+                        {formatCep(address.zip)}
+                      </p>
+                      {address.reference && (
+                        <p>Referência: {address.reference}</p>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
               </section>
-            )}
-            <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="text-lg font-semibold text-gray-950">Entrega</h3>
-                <button
-                  type="button"
-                  onClick={() => handleStepChange(2)}
-                  aria-label="Editar entrega"
-                  className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 transition hover:text-gray-950"
-                >
-                  Editar
-                </button>
-              </div>
-              <div className="mt-3 border-t border-gray-100 pt-3">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <p className="font-semibold text-gray-900">
-                    {selectedShippingOption?.label || shippingLabel || "Envio"}
-                  </p>
-                  <p className="text-sm font-medium text-gray-700">
-                    {shippingPriceLabel}
-                  </p>
-                </div>
-                {selectedShippingOption?.method === "pickup" ? (
-                  <div className="mt-2 break-words text-sm leading-5 text-gray-600">
-                    <p className="font-medium text-gray-800">
-                      Local de retirada
-                    </p>
-                    <p>{pickupAddressLabel}</p>
-                    {pickupAddress?.reference && (
-                      <p>Referência: {pickupAddress.reference}</p>
-                    )}
-                  </div>
-                ) : requiresDeliveryAddress && address ? (
-                  <div className="mt-2 break-words text-sm leading-5 text-gray-600">
-                    <p>
-                      {address.street}, {address.number} · {address.district}
-                    </p>
-                    <p>
-                      {address.city}/{address.state} · CEP{" "}
-                      {formatCep(address.zip)}
-                    </p>
-                    {address.reference && (
-                      <p>Referência: {address.reference}</p>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            </section>
-          </div>
-          <section className="lg:mt-[7.7rem] h-fit rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold text-gray-950">Resumo do pedido</h2>
-              <Link href="/cart" className="inline-flex min-h-11 items-center text-sm underline">
-                Editar itens
-              </Link>
             </div>
-            <div className="mt-4 text-sm">
-              <div className="border-b border-gray-100 pb-3">
-                <ul className="mt-2 divide-y divide-gray-100">
-                  {Object.entries(cartDetails).map(([cartKey, product]) => {
-                    const lineTotal = linePrice(product);
-                    const variationLabel = product.variationLabel?.trim();
-                    const productName =
-                      variationLabel &&
-                      product.name.endsWith(` - ${variationLabel}`)
-                        ? product.name.slice(0, -(variationLabel.length + 3))
-                        : product.name;
-
-                    return (
-                      <li
-                        key={cartKey}
-                        className="flex items-start justify-between gap-3 py-2 text-gray-700"
-                      >
-                        <div className="min-w-0">
-                          <p className="break-words font-medium text-gray-900">
-                            {productName}
-                            {variationLabel ? ` (${variationLabel})` : ""}
-                            {` × ${product.quantity}`}
-                          </p>
-                        </div>
-                        <span className="shrink-0 font-medium text-gray-900">
-                          {formatCurrency(lineTotal)}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-              <div className="flex justify-between gap-3 py-3 text-gray-600">
-                <span>
-                  {selectedShippingOption?.label || shippingLabel || "Envio"}
-                </span>
-                <span className="font-medium text-gray-900">
-                  {shippingPriceLabel}
-                </span>
-              </div>
-              <div className="flex items-end justify-between gap-3 border-t border-gray-200 pt-4">
-                <span className="font-semibold text-gray-950">
-                  {isWhatsAppOnly ? "Total estimado" : "Total"}
-                </span>
-                <div className="text-right">
-                  <TotalPrice
-                    price={discountPrice + frete}
-                    fullPrice={totalPrice + frete}
-                  />
-                </div>
-              </div>
-            </div>
-            {canProceedWithSelectedShipping ? (
-              <p className="mt-3 text-sm text-gray-600">
-                {paymentConfigured
-                  ? "Você vai escolher como pagar no Mercado Pago."
-                  : "Envie a mensagem no WhatsApp para confirmar a disponibilidade e combinar o pagamento com a loja."}
-              </p>
-            ) : (
-              <p className="mt-3 text-sm text-amber-700" role="status">
-                {selectedDeliveryBlocked
-                  ? "Aguarde a cotação ou escolha outra opção de entrega."
-                  : "Confira a forma de recebimento para continuar."}
-              </p>
-            )}
-          </section>
-          <CheckoutStepFooter
-            className="sm:col-span-2"
-            backAction={
-              <button
-                type="button"
-                onClick={() => handleStepChange(2)}
-                className="inline-flex min-h-10 self-center items-center gap-2 text-sm font-medium text-gray-600 transition hover:text-gray-950 focus-visible:underline sm:self-start"
-              >
-                <FiArrowLeft aria-hidden="true" />
-                Voltar
-              </button>
+          )}
+        </div>
+        <aside
+          className={`grid min-w-0 gap-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-32 ${checkoutStep < 3 ? "row-start-1" : ""}`}
+        >
+          <CheckoutSummary
+            full={totalPrice}
+            subtotal={discountPrice}
+            final={checkoutStep === 3}
+            estimated={isWhatsAppOnly}
+            shipping={
+              showFee && selectedShippingOption
+                ? { label: selectedShippingOption.label, fee: frete }
+                : undefined
             }
-            nextAction={
-              paymentConfigured && canProceedWithSelectedShipping ? (
+          />
+          {checkoutStep === 3 && (
+            <div className="grid gap-3">
+              {!paymentConfigured && canProceedWithSelectedShipping && (
+                <p className="text-center text-sm text-muted">
+                  Combine o pagamento com a loja pelo WhatsApp.
+                </p>
+              )}
+              {paymentConfigured && canProceedWithSelectedShipping ? (
                 <button
                   type="button"
                   onClick={handlePaymentClick}
                   disabled={loading || !canProceedWithSelectedShipping}
-                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#009ee3] px-5 py-3 font-semibold text-white transition hover:bg-[#008ac7] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#006daa] px-5 py-3 font-semibold text-white transition hover:bg-[#00598b] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   <SiMercadopago className="h-6 w-6" aria-hidden="true" />
                   {loading ? (
@@ -2118,12 +2027,24 @@ const Checkout = () => {
                           : "Entrega indisponível para este CEP"
                         : "Complete os dados para continuar"}
                 </button>
-              )
-            }
-          />
-        </div>
-      )}
-    </section>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  requiresDeliveryAddress ? openAddress() : handleStepChange(2)
+                }
+                className="inline-flex min-h-11 items-center justify-center gap-2 text-sm font-medium text-muted hover:text-ink"
+              >
+                <FiArrowLeft aria-hidden />{" "}
+                {requiresDeliveryAddress
+                  ? "Voltar ao endereço"
+                  : "Voltar à entrega"}
+              </button>
+            </div>
+          )}
+        </aside>
+      </div>
+    </main>
   );
 };
 

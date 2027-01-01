@@ -7,6 +7,7 @@ import {
 } from "@/lib/productClient";
 import type { StoreInfo } from "@/types/StoreInfo";
 import type { ProductsResponse } from "@/types/ProductTypes";
+import type { PriceRange } from "@/lib/priceFilter";
 
 export function requestStoreDomain(req: IncomingMessage) {
   const host = req.headers["x-mostra-host"] || req.headers.host;
@@ -90,9 +91,15 @@ export async function catalogPage(
         encodeURIComponent(category)
       : "/products?page=0&size=8";
   try {
-    const [storeMetadata, page] = await Promise.all([
+    const [storeMetadata, page, priceRange] = await Promise.all([
       getStoreMetadata(domain),
       publicData<ProductsResponse>(domain, path),
+      category && !promo
+        ? publicData<PriceRange>(
+            domain,
+            "/products/by-category/price-range?category=" + encodeURIComponent(category),
+          ).catch(() => null)
+        : Promise.resolve(null),
     ]);
     const matches = promo
       ? page.content.filter(hasProductPromotion)
@@ -103,6 +110,7 @@ export async function catalogPage(
         category: category || "",
         products: promo ? matches.slice(0, 50) : matches,
         itemsCount: promo ? matches.length : page.totalElements,
+        priceRange,
       },
     };
   } catch (error) {

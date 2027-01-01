@@ -12,7 +12,7 @@ import {
   FiMinus,
   FiPlus,
   FiShoppingBag,
-  FiXCircle,
+  FiTrash2,
 } from "react-icons/fi";
 import { useAuth } from "@/components/Context/authContext";
 import ProductPrice from "@/components/productPrice";
@@ -23,7 +23,6 @@ import {
   getProductsByIdForDomain,
   getProductsPaginated,
 } from "@/lib/productClient";
-import { hasGuestCheckoutAccess } from "@/lib/guestCheckout";
 import { formatCurrency } from "@/lib/utils";
 import { Product, ProductVariation } from "@/types/ProductTypes";
 
@@ -216,13 +215,7 @@ const CartScreen = () => {
         return;
       }
 
-      await router.push(
-        !storeInfo?.mercadoPagoConfigured ||
-          customer ||
-          hasGuestCheckoutAccess()
-          ? "/checkout"
-          : `/login?redirect=${encodeURIComponent("/checkout")}`,
-      );
+      await router.push("/checkout");
     } catch {
       toast.error("Não foi possível confirmar o estoque. Tente novamente.");
     } finally {
@@ -234,26 +227,19 @@ const CartScreen = () => {
 
   return (
     <main className="mx-auto mt-16 min-h-[50vh] w-full max-w-6xl px-4 py-6 sm:px-6 md:mt-28 md:py-12">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-gray-950 md:text-4xl">
-            Seu carrinho
-          </h1>
-          <p className="mt-2 text-base text-gray-600">
-            {cartCount} {cartCount === 1 ? "item" : "itens"} no seu pedido
-          </p>
-        </div>
-        <Link
-          href="/"
-          className="text-sm font-semibold text-gray-700 underline decoration-gray-300 underline-offset-4 hover:text-black"
-        >
-          Continuar comprando
-        </Link>
-      </div>
-
+      <header className="mb-6 flex items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink md:text-3xl">
+          Seu carrinho
+        </h1>
+        {cartCount > 0 && (
+          <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-muted">
+            {cartCount} {cartCount === 1 ? "item" : "itens"}
+          </span>
+        )}
+      </header>
       {cartCount === 0 ? (
-        <section className="rounded-2xl border border-gray-100 bg-white px-5 py-12 text-center shadow-sm sm:px-8">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-purple-50 text-purple-600">
+        <section className="store-card px-5 py-12 text-center shadow-sm sm:px-8">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-canvas text-primary">
             <FiShoppingBag className="h-7 w-7" />
           </div>
           <h2 className="mt-5 text-2xl font-semibold text-gray-950">
@@ -264,24 +250,16 @@ const CartScreen = () => {
           </p>
           <Link
             href="/"
-            className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-gray-950 px-6 font-semibold text-white transition hover:bg-gray-800"
+            className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-primary px-6 font-semibold text-white transition hover:bg-primary-hover"
           >
             Ver produtos
           </Link>
         </section>
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_23rem]">
           <div className="flex flex-col gap-5">
-            <section className="flex w-full flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-gray-950">
-                  Seus produtos
-                </h2>
-                <span className="text-sm text-gray-500">
-                  {cartCount} {cartCount === 1 ? "item" : "itens"}
-                </span>
-              </div>
-              <div className="flex flex-col gap-3">
+            <section className="store-card min-w-0 px-4 sm:px-6">
+              <div className="divide-y divide-line">
                 {Object.entries(cartDetails).map(
                   ([key, product]: [any, any]) => {
                     const hasCurrentStock =
@@ -309,11 +287,11 @@ const CartScreen = () => {
                     return (
                       <div
                         key={key}
-                        className="flex items-center gap-3 rounded-xl border border-gray-100 p-3 sm:gap-4 sm:p-4"
+                        className="flex items-start gap-4 py-5 sm:items-center sm:gap-5"
                       >
                         <Link
                           href={`/details/${product.productId || product.id}`}
-                          className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-[4.5rem] sm:w-[4.5rem]"
+                          className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-gray-100 sm:h-28 sm:w-28"
                           aria-label={`Ver ${productName}`}
                         >
                           <ProductPhoto
@@ -361,37 +339,39 @@ const CartScreen = () => {
                               price={product.price}
                               promo={product.promo}
                             />
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => removeItem(product)}
-                                disabled={product.quantity <= 1}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                aria-label={`Reduzir quantidade de ${productName}`}
-                              >
-                                <FiMinus className="h-4 w-4" />
-                              </button>
-                              <span className="min-w-6 text-center text-sm font-semibold">
-                                {product.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => addItemToCart(product, 1)}
-                                disabled={reachedStockLimit}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                aria-label={`Aumentar quantidade de ${productName}`}
-                              >
-                                <FiPlus className="h-4 w-4" />
-                              </button>
+                            <div className="flex items-center gap-2">
+                              <div className="inline-flex items-center rounded-xl border border-gray-200">
+                                <button
+                                  type="button"
+                                  onClick={() => removeItem(product)}
+                                  disabled={product.quantity <= 1}
+                                  className="flex h-10 w-10 items-center justify-center rounded-xl text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                  aria-label={`Reduzir quantidade de ${productName}`}
+                                >
+                                  <FiMinus className="h-4 w-4" />
+                                </button>
+                                <span className="min-w-6 text-center text-sm font-semibold">
+                                  {product.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => addItemToCart(product, 1)}
+                                  disabled={reachedStockLimit}
+                                  className="flex h-10 w-10 items-center justify-center rounded-xl text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                  aria-label={`Aumentar quantidade de ${productName}`}
+                                >
+                                  <FiPlus className="h-4 w-4" />
+                                </button>
+                              </div>
                               <button
                                 type="button"
                                 onClick={() =>
                                   removeItem(product, product.quantity)
                                 }
-                                className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-rose-50 hover:text-rose-600"
+                                className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-400 transition hover:bg-rose-50 hover:text-rose-600"
                                 aria-label={`Remover ${productName} do pedido`}
                               >
-                                <FiXCircle className="h-5 w-5 text-red-600" />
+                                <FiTrash2 className="h-4 w-4" />
                               </button>
                             </div>
                           </div>
@@ -404,31 +384,38 @@ const CartScreen = () => {
             </section>
           </div>
 
-          <aside className="h-fit rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-28 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <aside className="h-fit store-card p-5 sm:p-6 lg:sticky lg:top-32 lg:col-start-2 lg:row-start-1 lg:row-span-2">
             <h2 className="text-lg font-semibold text-gray-950">
               Resumo do pedido
             </h2>
-            <div className="mt-4 flex items-center justify-between gap-3 border-b border-gray-100 py-3 text-sm text-gray-600">
-              <span>Subtotal sem frete</span>
-              <span className="font-medium text-gray-900">
-                {formatCurrency(totals.subtotal)}
-              </span>
-            </div>
-            {totals.full > totals.subtotal && (
-              <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm font-semibold text-green-800">
-                Você economizou {formatCurrency(totals.full - totals.subtotal)}{" "}
-                nos produtos
+            <dl className="mt-5 space-y-3 text-sm text-muted">
+              <div className="flex justify-between">
+                <dt>Produtos</dt>
+                <dd>{formatCurrency(totals.full)}</dd>
+              </div>
+              {totals.full > totals.subtotal && (
+                <div className="flex justify-between text-primary">
+                  <dt>Descontos</dt>
+                  <dd>− {formatCurrency(totals.full - totals.subtotal)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <dt>Frete</dt>
+                <dd>{directOrder ? "A combinar" : "Na próxima etapa"}</dd>
+              </div>
+              <div className="flex items-center justify-between border-t border-line pt-4 font-semibold text-ink">
+                <dt>Subtotal</dt>
+                <dd className="text-xl tabular-nums">
+                  {formatCurrency(totals.subtotal)}
+                </dd>
+              </div>
+            </dl>
+            {!acceptsOrders && (
+              <p className="mt-3 text-sm text-muted">
+                A loja ainda não recebe pedidos. Seus itens continuam no
+                carrinho.
               </p>
             )}
-            <p className="mt-3 text-sm leading-5 text-gray-500">
-              {directOrder
-                ? "Combine a entrega e o pagamento com a loja pelo WhatsApp."
-                : acceptsOrders
-                  ? storeInfo.mercadoPagoConfigured
-                    ? "Você escolhe o contato e a forma de entrega na próxima etapa."
-                    : "Escolha como receber o pedido e confirme com a loja pelo WhatsApp."
-                  : "A loja ainda não recebe pedidos. Seus itens continuam no carrinho."}
-            </p>
             {directOrder && reviewedMessage === message ? (
               <div className="mt-4" role="status">
                 <p className="mb-2 text-sm font-semibold">Confira a mensagem</p>
@@ -452,7 +439,7 @@ const CartScreen = () => {
                 type="button"
                 onClick={continueToCheckout}
                 disabled={!acceptsOrders || checkingStock || cartCount === 0}
-                className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
+                className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {checkingStock ? (
                   <>
@@ -467,7 +454,7 @@ const CartScreen = () => {
                     {directOrder
                       ? "Revisar pedido"
                       : acceptsOrders
-                        ? "Continuar para compra"
+                        ? "Finalizar compra"
                         : "Pedidos indisponíveis"}
                     {acceptsOrders && <FiArrowRight aria-hidden="true" />}
                   </>
@@ -482,11 +469,8 @@ const CartScreen = () => {
             </Link>
           </aside>
           {recommendedProducts.length > 0 && (
-            <aside className="flex w-full flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+            <aside className="flex w-full flex-col gap-4 store-card p-5 sm:p-6">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-gray-500">
-                  Para completar seu pedido
-                </p>
                 <h2 className="mt-1 text-lg font-semibold text-gray-950">
                   Leve também
                 </h2>
@@ -571,7 +555,7 @@ const CartScreen = () => {
                               `${product.name} adicionado ao pedido.`,
                             );
                           }}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-950 text-white transition hover:bg-gray-700"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-white transition hover:bg-gray-700"
                         >
                           <FiPlus className="h-5 w-5" />
                         </button>

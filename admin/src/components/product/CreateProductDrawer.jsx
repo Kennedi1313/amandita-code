@@ -1,14 +1,5 @@
-import {
-  Button,
-  Drawer,
-  DrawerBody,
-  DrawerCloseButton,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerOverlay,
-  useDisclosure,
-} from "@chakra-ui/react";
+import ProductDrawer from "./ProductDrawer.jsx";
+import { Button, useDisclosure } from "@chakra-ui/react";
 import CreateProductForm from "../shared/CreateProductForm.jsx";
 import { FiPlusCircle } from "react-icons/fi";
 
@@ -22,17 +13,9 @@ const CreateProductDrawer = ({ fetchProducts }) => {
       <Button colorScheme="brand" leftIcon={<FiPlusCircle />} onClick={onOpen}>
         Novo produto
       </Button>
-      <Drawer isOpen={isOpen} onClose={onClose} size={"xl"}>
-        <DrawerOverlay />
-        <DrawerContent>
-          <DrawerCloseButton />
-          <DrawerHeader>Novo produto</DrawerHeader>
-
-          <DrawerBody>
-            <CreateProductForm fetchProducts={fetchProducts} />
-          </DrawerBody>
-        </DrawerContent>
-      </Drawer>
+      <ProductDrawer title="Novo produto" isOpen={isOpen} onClose={onClose}>
+        <CreateProductForm fetchProducts={fetchProducts} />
+      </ProductDrawer>
     </>
   );
 };

@@ -35,6 +35,12 @@ public class ProductVariation {
     @Column(columnDefinition = "jsonb")
     private Map<String, String> options;
 
+    // Negative display order keeps sold variations for receipts without offering them for sale.
+    @JsonIgnore
+    public boolean isArchived() {
+        return displayOrder != null && displayOrder < 0;
+    }
+
     public Integer getId() {
         return id;
     }

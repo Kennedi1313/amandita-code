@@ -21,7 +21,7 @@ export const getOrderAction = (sale) => {
       title: "Separar pedido",
       description: "Confira os itens e deixe tudo pronto.",
       nextStatus: "PREPARANDO",
-      buttonLabel: "Marcar em separação",
+      buttonLabel: "Iniciar separação",
       colorScheme: "blue",
     };
   }
@@ -41,7 +41,7 @@ export const getOrderAction = (sale) => {
     return {
       title: "Aguardando confirmação do comprador",
       description:
-        "Só o comprador confirma o recebimento. Quem tem conta usa Minhas compras. Quem comprou sem cadastro usa o link privado do pedido.",
+        "O cliente confirma o recebimento em Minhas compras ou pelo link do pedido.",
       nextStatus: null,
       buttonLabel: null,
       colorScheme: "orange",
@@ -51,7 +51,7 @@ export const getOrderAction = (sale) => {
   if (normalizedStatus === "ENTREGUE") {
     return {
       title: "Pedido concluído",
-      description: "Nada pendente.",
+      description: "O cliente confirmou o recebimento.",
       nextStatus: null,
       buttonLabel: null,
       colorScheme: "purple",
@@ -59,7 +59,7 @@ export const getOrderAction = (sale) => {
   }
 
   return {
-    title: "Pedido sem continuidade",
+    title: "Pedido encerrado",
     description: "Esse pedido foi cancelado ou recusado.",
     nextStatus: null,
     buttonLabel: null,
@@ -73,9 +73,8 @@ export function fulfillment(sale) {
     return {
       name: "Retirada",
       label: "Pronto para retirada",
-      task: "Separar para retirada",
-      instructions:
-        "Quando o pedido estiver pronto, atualize o status e avise o cliente onde e quando retirar.",
+      task: "Preparar retirada",
+      instructions: "Avise o cliente onde e quando retirar o pedido.",
       tracking: false,
     };
   }
@@ -95,7 +94,7 @@ export function fulfillment(sale) {
     label: "Enviado",
     task: "Enviar pela transportadora",
     instructions:
-      "Atualize o status após entregar o pacote à transportadora. Gerar a etiqueta é só a primeira etapa.",
+      "Confirme o envio depois de entregar o pacote à transportadora.",
     tracking: true,
   };
 }

@@ -1,19 +1,12 @@
 import { useAuth } from "../../components/Context/authContext";
 import { toast } from "react-hot-toast";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Script from "next/script";
+import { GoogleLoginButton } from "@/components/googleLoginButton";
 import Link from "next/link";
-import {
-  clearGuestCheckoutDraft,
-  enableGuestCheckout,
-} from "@/lib/guestCheckout";
-
-declare global {
-  interface Window {
-    google?: any;
-  }
-}
+import { enableGuestCheckout } from "@/lib/guestCheckout";
+import useStoreInfo from "@/hooks/use-store-info";
+import { FiPackage, FiTruck } from "react-icons/fi";
 
 const safeRedirectPath = (redirect?: string | null) =>
   redirect &&
@@ -23,296 +16,109 @@ const safeRedirectPath = (redirect?: string | null) =>
     ? redirect
     : "/account";
 
-const GoogleLoginButton = ({
-  onCredential,
-}: {
-  onCredential: (credential: string) => void;
-}) => {
-  const buttonRef = useRef<HTMLDivElement | null>(null);
-  const [scriptFailed, setScriptFailed] = useState(false);
-  const [scriptReady, setScriptReady] = useState(false);
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-  useEffect(() => {
-    if (!googleClientId || !buttonRef.current) return;
-
-    let attempts = 0;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const renderGoogleButton = () => {
-      if (
-        !buttonRef.current ||
-        !window.google?.accounts?.id ||
-        (!scriptReady && attempts < 1)
-      ) {
-        return false;
-      }
-
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: (response: any) => {
-          if (response?.credential) onCredential(response.credential);
-        },
-      });
-      buttonRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(buttonRef.current, {
-        theme: "outline",
-        size: "large",
-        shape: "rectangular",
-        text: "signin_with",
-        width: Math.max((buttonRef.current.offsetWidth || 320) + 2, 240),
-        locale: "pt-BR",
-      });
-      return true;
-    };
-
-    if (!renderGoogleButton()) {
-      timer = setInterval(() => {
-        attempts += 1;
-        if (renderGoogleButton() || attempts >= 20) {
-          if (timer) clearInterval(timer);
-        }
-      }, 100);
-    }
-
-    return () => {
-      if (timer) clearInterval(timer);
-    };
-  }, [googleClientId, onCredential, scriptReady]);
-  if (scriptFailed)
-    return (
-      <p className="rounded-xl bg-gray-50 p-4 text-center text-sm text-gray-500">
-        O Google não carregou. Confira sua conexão e recarregue a página.
-      </p>
-    );
-  return (
-    <>
-      <Script
-        src="https://accounts.google.com/gsi/client"
-        async
-        defer
-        onError={() => setScriptFailed(true)}
-        onLoad={() => setScriptReady(true)}
-        onReady={() => setScriptReady(true)}
-      />
-      <div className="relative flex h-10 w-full items-center justify-center overflow-hidden rounded-xl border border-gray-300 bg-white p-0 transition hover:border-gray-900">
-        <div
-          ref={buttonRef}
-          className="relative -top-px flex h-10 w-full justify-center"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border border-white"
-        />
-      </div>
-    </>
-  );
-};
-
-const LoginForm = () => {
-  const { loginWithGoogle, login } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [visible, setVisible] = useState(false);
+const Login = () => {
+  const { loginWithGoogle } = useAuth();
+  const store = useStoreInfo();
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = safeRedirectPath(searchParams.get("redirect"));
-  const isCheckoutFlow = redirectTo === "/checkout";
+  const checkout = redirectTo === "/checkout";
+  const [busy, setBusy] = useState(false);
+  const [bannerFailed, setBannerFailed] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const logo = store?.logoUrl
+    ? /^https?:\/\//i.test(store.logoUrl)
+      ? store.logoUrl
+      : `/${store.logoUrl.replace(/^\/+/, "").replace(/\.png$/i, "")}.png`
+    : "";
+  const banner = store?.bannerUrl
+    ? /^https?:\/\//i.test(store.bannerUrl)
+      ? store.bannerUrl
+      : `/${store.bannerUrl.replace(/^\/+/, "").replace(/\.png$/i, "")}.png`
+    : "";
+
   const handleGoogleCredential = useCallback(
-    (credential: string) => {
-      loginWithGoogle(credential)
-        .then((res: any) => {
-          clearGuestCheckoutDraft();
-          const profile = res.data?.customerDTO;
-          const address = profile?.addresses?.[0];
-          const needsProfile =
-            !profile?.phone ||
-            !profile?.cpf ||
-            !address?.zip ||
-            !address?.street ||
-            !address?.number ||
-            !address?.district ||
-            !address?.city ||
-            !address?.state;
-          router.push(
-            needsProfile
-              ? `/account?redirect=${encodeURIComponent(redirectTo)}`
-              : redirectTo,
-          );
-        })
-        .catch((err: any) =>
-          toast.error(
-            err.response?.data?.message ||
-              "Não foi possível entrar com Google.",
-          ),
-        );
+    async (credential: string) => {
+      setBusy(true);
+      try {
+        await loginWithGoogle(credential);
+        router.replace(redirectTo);
+      } catch {
+        toast.error("Não foi possível entrar com Google. Tente novamente.");
+        setBusy(false);
+      }
     },
     [loginWithGoogle, redirectTo, router],
   );
-  return (
-    <div className="flex w-full flex-col gap-4">
-      {isCheckoutFlow && (
-        <>
-          <Link
-            href="/checkout"
-            onClick={enableGuestCheckout}
-            className="flex min-h-12 w-full items-center justify-center rounded-xl bg-gray-950 px-4 font-semibold text-white transition hover:bg-gray-800"
-          >
-            Continuar como convidado
-          </Link>
-          <div className="relative flex items-center py-1" aria-hidden="true">
-            <span className="h-px flex-1 bg-gray-200" />
-            <span className="px-3 text-xs font-medium uppercase tracking-wider text-gray-400">
-              ou entre com sua conta
-            </span>
-            <span className="h-px flex-1 bg-gray-200" />
-          </div>
-        </>
-      )}
-      {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
-        <GoogleLoginButton onCredential={handleGoogleCredential} />
-      )}
-      <form
-        className="grid gap-3"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (busy) return;
-          const fields = new FormData(event.currentTarget);
-          setBusy(true);
-          setError("");
-          try {
-            await login({
-              username: String(fields.get("email")).trim(),
-              password: fields.get("password"),
-            });
-            clearGuestCheckoutDraft();
-            router.replace(redirectTo);
-          } catch (failure: any) {
-            setError(
-              failure.response
-                ? "Não foi possível entrar. Confira o e-mail e a senha desta loja."
-                : "Confira sua conexão e tente novamente.",
-            );
-            setBusy(false);
-          }
-        }}
-      >
-        <label className="grid gap-1">
-          E-mail
-          <input
-            type="email"
-            required
-            name="email"
-            autoComplete="username"
-            className="w-full min-h-12 rounded-lg border border-gray-400 px-3 text-base"
-          />
-        </label>
-        <div>
-          <label htmlFor="password">Senha</label>
-          <div className="relative mt-1">
-            <input
-              id="password"
-              type={visible ? "text" : "password"}
-              required
-              name="password"
-              autoComplete="current-password"
-              className="w-full min-h-12 rounded-lg border border-gray-400 pl-3 pr-24 text-base"
-            />
-            <button
-              type="button"
-              aria-controls="password"
-              className="absolute inset-y-0 right-0 px-3 text-sm font-semibold underline"
-              onClick={() => setVisible(!visible)}
-            >
-              {visible ? "Ocultar" : "Mostrar"}
-            </button>
-          </div>
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-red-800">
-            {error}
-          </p>
-        )}
-        <button
-          disabled={busy}
-          type="submit"
-          className="min-h-12 rounded-xl bg-gray-950 text-white font-semibold disabled:opacity-60"
-        >
-          {busy ? "Entrando…" : "Entrar com e-mail"}
-        </button>
-      </form>
-      <details className="text-sm">
-        <summary className="cursor-pointer py-3 font-semibold underline">
-          Esqueceu a senha?
-        </summary>
-        <p>
-          Esta loja ainda não envia links de redefinição. Confira as senhas
-          salvas no navegador. Nunca compartilhe sua senha.
-        </p>
-        {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
-          <a
-            className="inline-flex min-h-11 items-center underline"
-            href="https://accounts.google.com/signin/recovery"
-          >
-            Recuperar acesso à conta Google
-          </a>
-        )}
-      </details>
-      <Link
-        className="min-h-12 flex items-center justify-center rounded-xl border border-gray-400 font-semibold"
-        href={isCheckoutFlow ? "/signup?redirect=/checkout" : "/signup"}
-      >
-        Criar uma conta
-      </Link>
-    </div>
-  );
-};
 
-const Login = () => {
   return (
-    <main className="mx-auto mt-16 min-h-[70vh] px-4 py-6 md:container md:mt-28 md:px-6 md:py-12 xl:max-w-screen-xl">
-      <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="mx-auto grid w-full max-w-5xl items-center gap-8 md:grid-cols-[1fr_420px]">
-          <div className="hidden md:block">
-            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-gray-500">
-              Sua conta
-            </p>
-            <p className="max-w-xl text-4xl font-bold leading-tight text-gray-950">
-              Acesse seus pedidos com segurança.
-            </p>
-            <p className="mt-4 max-w-lg text-lg leading-7 text-gray-600">
-              Entre para acompanhar seus pedidos e acessar seus dados salvos.
-            </p>
-            <div className="mt-8 space-y-4 text-gray-700">
-              {[
-                "Acompanhe o histórico de compras",
-                "Consulte os detalhes e o envio dos pedidos",
-                "Seus dados ficam protegidos na sua conta",
-              ].map((benefit) => (
-                <div key={benefit} className="flex items-center gap-3">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gray-900 text-sm text-white">
-                    ✓
-                  </span>
-                  <span>{benefit}</span>
-                </div>
+    <main className="mx-auto mt-20 min-h-[70vh] w-full max-w-6xl px-4 py-6 sm:px-6 md:mt-32 md:py-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-lg shadow-gray-200/50 md:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
+        <section
+          className="relative isolate flex min-h-48 flex-col justify-between overflow-hidden bg-[#26372e] p-6 text-white sm:p-8 md:min-h-[500px] md:p-10"
+          style={{
+            backgroundImage: "radial-gradient(ellipse at 90% 0%, #758e73 0%, transparent 48%), linear-gradient(140deg, #1d3028, #405745)",
+          }}
+        >
+          {banner && !bannerFailed && (
+            // Store-provided artwork, with the gradient retained as a fallback.
+            <img src={banner} alt="" onError={() => setBannerFailed(true)}
+              className="absolute inset-0 -z-20 h-full w-full object-cover" />
+          )}
+          {(!banner || bannerFailed) && (
+            <svg aria-hidden="true" viewBox="0 0 320 320"
+              className="absolute -right-20 -top-24 -z-10 w-80 text-white/15 md:w-[440px]">
+              {[55, 76, 97, 118, 139, 160].map((radius) => (
+                <circle key={radius} cx="160" cy="160" r={radius}
+                  fill="none" stroke="currentColor" strokeWidth="1" />
               ))}
+            </svg>
+          )}
+          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/20 to-black/10" />
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-white/30 bg-white/15 text-lg font-bold backdrop-blur">
+              {logo && !logoFailed ? (
+                <img src={logo} alt="" onError={() => setLogoFailed(true)} className="h-full w-full object-contain" />
+              ) : (store?.name || "L").charAt(0).toLocaleUpperCase("pt-BR")}
+            </span>
+            <span className="font-semibold tracking-wide">{store?.name || "Sua loja"}</span>
+          </div>
+          <div className="mt-8">
+            <h2 className="max-w-md text-2xl font-bold leading-tight tracking-tight sm:text-3xl md:text-4xl">
+              Seus pedidos em um só lugar.
+            </h2>
+            <div className="mt-5 hidden flex-wrap gap-3 text-sm md:flex">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-2 backdrop-blur">
+                <FiPackage aria-hidden /> Histórico de compras
+              </span>
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-2 backdrop-blur">
+                <FiTruck aria-hidden /> Acompanhamento
+              </span>
             </div>
           </div>
-          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm md:p-8">
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-gray-500">
-              Acesso seguro
-            </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950">
-              Entrar na sua conta
-            </h1>
-            <p className="mt-3 text-gray-600">
-              Use a mesma forma de acesso do seu cadastro nesta loja.
-            </p>
-            <div className="my-7 border-t border-gray-100" />
-            <LoginForm />
-            <p className="mt-6 text-center text-xs leading-5 text-gray-500">
-              Ao entrar, você poderá consultar sua conta e seus pedidos.
-            </p>
+        </section>
+        <section className="flex min-w-0 flex-col justify-center p-6 sm:p-8 md:p-9">
+          <h1 className="text-3xl font-bold tracking-tight text-gray-950">Entrar na loja</h1>
+          <div className="mt-6 flex flex-col gap-4">
+          {busy ? (
+            <p role="status" className="text-sm text-gray-600">Entrando…</p>
+          ) : process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? (
+            <GoogleLoginButton onCredential={handleGoogleCredential} />
+          ) : (
+            <p role="status" className="text-sm text-gray-600">A entrada com Google está indisponível no momento.</p>
+          )}
+          <div className="flex items-center gap-3 text-xs text-gray-500" aria-hidden="true">
+            <span className="h-px flex-1 bg-gray-200" /> ou <span className="h-px flex-1 bg-gray-200" />
           </div>
-        </div>
+          <Link
+            href={checkout ? "/checkout" : "/"}
+            onClick={checkout ? enableGuestCheckout : undefined}
+            className="flex min-h-12 items-center justify-center rounded-xl border border-gray-300 bg-white px-4 font-semibold text-gray-900 transition hover:border-gray-900 hover:bg-gray-50"
+          >
+            {checkout ? "Continuar como convidado" : "Continuar sem entrar"}
+          </Link>
+          </div>
+        </section>
       </div>
     </main>
   );

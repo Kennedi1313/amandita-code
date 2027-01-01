@@ -1,3 +1,5 @@
+import ProductFormFooter from "../product/ProductFormFooter.jsx";
+import PriceSummary from "../product/PriceSummary.jsx";
 import { photoErrorMessage } from "../../services/photos.js";
 import { FormikProvider } from "formik";
 import * as Yup from "yup";
@@ -24,7 +26,7 @@ import { getCategories } from "../../services/client.js";
 import { FiPlus } from "react-icons/fi";
 import PriceInput from "../product/PriceInput.jsx";
 import MyTextInput from "../product/MyTextInput.jsx";
-import MySelectInput from "../product/MySelectInput.jsx";
+
 import MyDropzone from "../product/MyDropZone.jsx";
 import ProductVariationEditor, {
   prepareSimpleVariationsForSave,
@@ -245,7 +247,7 @@ const CreateProductForm = ({ fetchProducts }) => {
             disabled={formik.isSubmitting}
           />
         </VStack>
-        <form onSubmit={formik.handleSubmit}>
+        <form id="create-product-form" onSubmit={formik.handleSubmit}>
           <Stack gap={"3rem"}>
             <Stack p={4} border="1px solid #eee" borderRadius="md">
               <MyTextInput
@@ -280,19 +282,6 @@ const CreateProductForm = ({ fetchProducts }) => {
 
             <Stack marginBottom={"3rem"}>
               <Stack p={4} border="1px solid #eee" borderRadius="md">
-                <MySelectInput
-                  label="Variações"
-                  name="productType"
-                  borderColor="#e4f2d5"
-                  focusBorderColor="#1f633c"
-                  mb={5}
-                >
-                  <option value="single">Produto único</option>
-                  <option value="variable">
-                    Com opções de tamanho, cor ou sabor
-                  </option>
-                </MySelectInput>
-
                 {/* Só mostra os inputs gerais se não tiver variações */}
                 {formik.values.productType === "single" && (
                   <>
@@ -317,6 +306,10 @@ const CreateProductForm = ({ fetchProducts }) => {
                       placeholder="0"
                     />
 
+                    <PriceSummary
+                      price={formik.values.price}
+                      promo={formik.values.promo}
+                    />
                     <MyTextInput
                       label="Quantidade em estoque"
                       name="quantity"
@@ -331,12 +324,16 @@ const CreateProductForm = ({ fetchProducts }) => {
                   </>
                 )}
 
-                {formik.values.productType === "variable" && (
-                  <ProductVariationEditor
-                    value={variationData}
-                    onChange={setVariationData}
-                  />
-                )}
+                <ProductVariationEditor
+                  value={variationData}
+                  initialPrice={formik.values.price}
+                  initialPromo={formik.values.promo}
+                  onChange={(rows) => {
+                    setVariationData(rows);
+                    const type = rows.length ? "variable" : "single";
+                    formik.setFieldValue("productType", type);
+                  }}
+                />
               </Stack>
             </Stack>
 
@@ -383,18 +380,11 @@ const CreateProductForm = ({ fetchProducts }) => {
                 {saveError}
               </Text>
             )}
-            <Button
-              colorScheme="brand"
-              marginTop={"3rem"}
-              padding={"1.5rem"}
-              type="submit"
-              leftIcon={<FiPlus />}
-              isLoading={formik.isSubmitting}
-              loadingText="Salvando produto…"
-              isDisabled={preparing}
-            >
-              Cadastrar produto
-            </Button>
+            <ProductFormFooter
+              creating
+              busy={formik.isSubmitting}
+              disabled={preparing}
+            />
           </Stack>
         </form>
       </FormikProvider>

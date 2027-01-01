@@ -204,7 +204,8 @@ public class MercadoPagoPaymentController {
         return new MercadoPagoSaleStatus(sale.getId(), sale.getStatus(), sale.getShippingMethod(),
                 trackingCode, "sandbox".equalsIgnoreCase(sale.getMelhorEnvioOperationEnvironment()), items,
                 "REFUNDED".equals(sale.getCancellationRefund()),
-                "REQUESTED".equals(sale.getCancellationRefund()));
+                "REQUESTED".equals(sale.getCancellationRefund()),
+                sale.wasCancellationDeclined());
     }
 
     static boolean tokenMatches(String savedHash, String token) {
@@ -239,6 +240,7 @@ public class MercadoPagoPaymentController {
 
     public record MercadoPagoSaleStatus(Long saleId, String status, String shippingMethod,
                                         String trackingCode, boolean sandboxTracking, List<ReviewItem> items,
-                                        boolean refunded, boolean cancellationRequested) {}
+                                        boolean refunded, boolean cancellationRequested,
+                                        boolean cancellationDeclined) {}
 
 }

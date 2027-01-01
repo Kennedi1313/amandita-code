@@ -99,7 +99,7 @@ export default function App({ Component, pageProps }: AppProps) {
         </h1>
         <p className="my-4">Aguarde um momento e tente abrir novamente.</p>
         <button
-          className="min-h-11 rounded-lg bg-gray-950 px-5 text-white"
+          className="min-h-11 rounded-lg bg-primary px-5 text-white"
           onClick={() => router.reload()}
         >
           Tentar novamente

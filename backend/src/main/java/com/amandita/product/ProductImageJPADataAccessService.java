@@ -12,6 +12,15 @@ public class ProductImageJPADataAccessService implements ProductImageDao {
         this.productImageRepository = productImageRepository;
     }
 
+    @Override
+    public void reorder(Integer productId, List<String> imageIds) {
+        List<ProductImage> rows = productImageRepository.findByProductIdOrderByIdAsc(productId);
+        for (int i = 0; i < rows.size(); i++) {
+            rows.get(i).setImageId(imageIds.get(i));
+        }
+        productImageRepository.saveAll(rows);
+    }
+
     public List<String> getImageIdsByProductId(Integer productId) {
         return productImageRepository.findImageIdsByProductId(productId);
     }

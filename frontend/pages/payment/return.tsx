@@ -90,13 +90,13 @@ const PaymentReturn = () => {
       : "Pagamento não confirmado";
 
   return (
-    <main className="mx-auto mt-16 min-h-[70vh] w-full max-w-3xl px-4 py-8 md:mt-28 md:py-12">
+    <main className="mx-auto mt-16 min-h-[70vh] w-full max-w-2xl px-4 py-8 md:mt-28 md:py-12">
       <Head>
         <title>Pagamento não concluído</title>
         <meta name="referrer" content="no-referrer" />
         <meta name="robots" content="noindex,nofollow" />
       </Head>
-      <section className="rounded-2xl border border-gray-100 bg-white px-5 py-10 text-center shadow-sm sm:px-8">
+      <section className="store-card px-5 py-10 text-center sm:px-8">
         <div
           className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${isRejected ? "bg-red-50 text-red-600" : isInvalid ? "bg-gray-100 text-gray-600" : "bg-amber-50 text-amber-700"}`}
         >
@@ -110,13 +110,8 @@ const PaymentReturn = () => {
             <FiAlertCircle className="h-7 w-7" aria-hidden="true" />
           )}
         </div>
-        <p className="mt-5 text-sm font-semibold uppercase tracking-wide text-gray-500">
-          {returnState === "checking"
-            ? "Conferindo o pagamento"
-            : "Checkout interrompido"}
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold text-gray-950 sm:text-3xl">
-          {returnState === "checking" ? "Aguarde um instante" : title}
+        <h1 className="mt-5 text-2xl font-semibold text-gray-950 sm:text-3xl">
+          {returnState === "checking" ? "Conferindo pagamento" : title}
         </h1>
         <p
           className="mx-auto mt-3 max-w-xl text-gray-600"
@@ -124,31 +119,39 @@ const PaymentReturn = () => {
           aria-live="polite"
         >
           {returnState === "checking"
-            ? "Estamos verificando se o Mercado Pago confirmou o pagamento. Não feche esta página."
+            ? "Aguarde a resposta do Mercado Pago."
             : isRejected
-              ? "O Mercado Pago informou que o pagamento foi recusado ou cancelado. O pedido não foi confirmado."
+              ? "Confira os dados ou tente outra forma de pagamento."
               : isInvalid
                 ? "Este link não contém os dados necessários para consultar a compra. Volte ao checkout para revisar seu pedido."
                 : statusChecked
-                  ? "Não recebemos a confirmação do Mercado Pago. Se você voltou antes de pagar, seu pedido não foi concluído e seu carrinho continua salvo. Se você chegou a pagar, consulte o pedido antes de fazer outro pagamento."
+                  ? "Seu carrinho está salvo. Se já pagou, consulte o pedido antes de tentar novamente."
                   : "Seu pedido ainda não foi confirmado."}
         </p>
         {returnState !== "checking" && (
-          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+          <div className="mx-auto mt-7 grid max-w-sm gap-2">
             {returnState === "pending" && saleId && (
               <Link
                 href={{
                   pathname: "/success",
-                  query: { provider, saleId, ...(guestToken ? { guestToken } : {}) },
+                  query: {
+                    provider,
+                    saleId,
+                    ...(guestToken ? { guestToken } : {}),
+                  },
                 }}
-                className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-950 px-5 font-semibold text-white"
+                className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white"
               >
                 Consultar pedido #{saleId}
               </Link>
             )}
             <Link
               href="/checkout"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gray-950 px-5 font-semibold text-white transition hover:bg-gray-800"
+              className={
+                returnState === "pending" && saleId
+                  ? "inline-flex min-h-11 items-center justify-center gap-2 text-sm font-medium"
+                  : "store-button-primary"
+              }
             >
               <FiArrowLeft aria-hidden="true" /> Revisar pedido
             </Link>

@@ -56,9 +56,106 @@ class ProductPriceFilterTest {
         assertThat(matches(store, null, null)).containsExactlyInAnyOrder(variants, discounted);
     }
 
+    @Test
+    void coverUpdateDoesNotDiscardPendingVariationRemovals() {
+        Store store = new Store();
+        store.setDomain("variation-save.example");
+        entityManager.persist(store);
+        Product shirt = product(store, 2500, 0);
+        for (String size : List.of("P", "M", "G")) {
+            variation(shirt, 2500, 0);
+            shirt.getVariations().stream()
+                    .filter(item -> item.getOptions() == null)
+                    .forEach(item -> item.setOptions(java.util.Map.of("opcao", size)));
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        Product edited = repository.findById(shirt.getId()).orElseThrow();
+        edited.getVariations().removeIf(item -> !"G".equals(item.getOptions().get("opcao")));
+        repository.save(edited);
+        repository.updateProfileImageId(null, shirt.getId());
+        entityManager.clear();
+
+        assertThat(repository.findById(shirt.getId()).orElseThrow().getVariations())
+                .extracting(item -> item.getOptions().get("opcao"))
+                .containsExactly("G");
+    }
+
+    @Test
+    void sortsByCardPriceBeforePagination() {
+        Store store = new Store();
+        store.setDomain("sort.example");
+        entityManager.persist(store);
+        Product five = product(store, 10000, 95);
+        Product fifty = product(store, 100, 0);
+        variation(fifty, 10000, 50);
+        variation(fifty, 200, 0);
+        fifty.getVariations().stream().filter(v -> v.getPrice() == 200)
+                .forEach(v -> v.setQuantity(0));
+        entityManager.flush();
+        var dao = new ProductJPADataAccessService(repository);
+        for (String sort : List.of("price_asc", "price_desc")) {
+            var first = dao.findProductsByCategoriesByStore(List.of("teste"), 0, 1,
+                    store.getId(), true, false, false, null, null, sort);
+            assertThat(first.getTotalElements()).isEqualTo(2);
+            assertThat(first.getContent()).containsExactly(sort.equals("price_asc") ? five : fifty);
+        }
+    }
+
+    @Test
+    void sliderAndFilterUseDiscountedPricesAndExcludeArchivedVariants() {
+        Store store = new Store();
+        store.setDomain("slider.example");
+        entityManager.persist(store);
+        Product simple = product(store, 1005, 10);
+        Product variable = product(store, 1, 0);
+        variation(variable, 8700, 12);
+        variation(variable, 10000, 8);
+        variation(variable, 20000, 0);
+        for (ProductVariation row : variable.getVariations()) {
+            if (row.getPrice() == 20000) row.setDisplayOrder(-1);
+            if (row.getPrice() == 10000) row.setQuantity(0);
+        }
+        entityManager.flush();
+
+        var range = repository.publishedCategoryPriceRange(store.getId(), List.of("teste"));
+        assertThat(range.getMinPrice()).isEqualTo(905L);
+        assertThat(range.getMaxPrice()).isEqualTo(7656L);
+        assertThat(matches(store, 905, 905)).containsExactly(simple);
+        assertThat(matches(store, 7656, 7656)).containsExactly(variable);
+        assertThat(matches(store, 8700, 8700)).isEmpty();
+        assertThat(matches(store, 9200, 9200)).isEmpty();
+        assertThat(matches(store, 9201, null)).isEmpty();
+    }
+
+    @Test
+    void soldOutVariationsDoNotSetBoundsOrMatchPriceFilters() {
+        Store store = new Store();
+        store.setDomain("sold-out.example");
+        entityManager.persist(store);
+        Product soldOut = product(store, 500, 0);
+        variation(soldOut, 100, 0);
+        variation(soldOut, 90000, 0);
+        soldOut.getVariations().forEach(row -> row.setQuantity(0));
+        Product available = product(store, 5000, 0);
+        entityManager.flush();
+
+        var range = repository.publishedCategoryPriceRange(store.getId(), List.of("teste"));
+        assertThat(range.getMinPrice()).isEqualTo(5000L);
+        assertThat(range.getMaxPrice()).isEqualTo(5000L);
+        assertThat(matches(store, 0, 100000)).containsExactly(available);
+        var dao = new ProductJPADataAccessService(repository);
+        for (String sort : List.of("price_asc", "price_desc")) {
+            var page = dao.findProductsByCategoriesByStore(List.of("teste"), 0, 8,
+                    store.getId(), true, false, false, null, null, sort);
+            assertThat(page.getContent()).containsExactly(available, soldOut);
+        }
+    }
+
     private List<Product> matches(Store store, Integer min, Integer max) {
         return repository.filterCategoryProducts(store.getId(), List.of("teste"),
-                true, false, false, min, max, PageRequest.of(0, 8)).getContent();
+                true, false, false, min, max, 0, PageRequest.of(0, 8)).getContent();
     }
 
     private Product product(Store store, int price, int promo) {

@@ -49,6 +49,54 @@ class ProductServiceTest {
     }
 
     @Test
+    void removingSoldVariationsHidesThemWithoutDeletingSaleHistory() {
+        Product product = new Product();
+        ProductVariation sold = new ProductVariation();
+        sold.setId(1);
+        sold.setQuantity(4);
+        sold.setPrice(1000);
+        sold.setOptions(java.util.Map.of("Cor", "Azul"));
+        ProductVariation unsold = new ProductVariation();
+        unsold.setId(2);
+        unsold.setQuantity(2);
+        unsold.setPrice(1000);
+        product.getVariations().add(sold);
+        product.getVariations().add(unsold);
+        when(productDao.existsSaleItemByVariationId(1)).thenReturn(true);
+
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                productService, "syncProductVariations", product, List.of());
+
+        assertThat(product.getVariations()).containsExactly(sold);
+        assertThat(sold.isArchived()).isTrue();
+        assertThat(sold.getQuantity()).isZero();
+        assertThat(new ProductDTOMapper().apply(product).variations()).isEmpty();
+    }
+
+    @Test
+    void imageOrderCombinesExistingAndUploadedPhotos() {
+        when(productDao.selectProductByIdAndStore(12, 7L)).thenReturn(Optional.of(new Product()));
+        when(productDao.selectAllImageIdsByProductId(12)).thenReturn(List.of("old", "new-a", "new-b"));
+
+        assertThat(productService.resolveImageOrder(
+                12, List.of("new:1", "id:old", "new:0"), 2, 7L))
+                .containsExactly("new-b", "old", "new-a");
+    }
+
+    @Test
+    void imageOrderRejectsDuplicatesAndForeignPhotos() {
+        when(productDao.selectProductByIdAndStore(12, 7L)).thenReturn(Optional.of(new Product()));
+        when(productDao.selectAllImageIdsByProductId(12)).thenReturn(List.of("a", "b"));
+
+        assertThatThrownBy(() -> productService.resolveImageOrder(
+                12, List.of("id:a", "id:a"), 0, 7L))
+                .isInstanceOf(RequestValidationException.class);
+        assertThatThrownBy(() -> productService.resolveImageOrder(
+                12, List.of("id:a", "id:other"), 0, 7L))
+                .isInstanceOf(RequestValidationException.class);
+    }
+
+    @Test
     void publicImageRequiresPublishedProductInStore() {
         assertThatThrownBy(() -> productService.getProductProfileImage(12, null, 7L, false))
                 .isInstanceOf(ResourceNotFoundException.class);

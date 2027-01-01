@@ -18,6 +18,10 @@ public class ProductImageService {
         this.publicApiUrl = publicApiUrl;
     }
 
+    public void reorder(Integer productId, List<String> imageIds) {
+        productImageDao.reorder(productId, imageIds);
+    }
+
     public List<ProductImageDTO> getImageUrlsByProductId(Integer productId, String storeDomain) {
         return productImageDao.getImageIdsByProductId(productId).stream()
                 .map(id -> new ProductImageDTO(id, UriComponentsBuilder.fromUriString(publicApiUrl)

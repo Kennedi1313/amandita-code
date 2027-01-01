@@ -48,9 +48,10 @@ import {
 } from "@chakra-ui/react";
 import SidebarWithHeader from "./components/shared/SideBar.jsx";
 import PageHeader from "./components/shared/PageHeader.jsx";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import {
   getSales,
+  getSale,
   getSalesOverview,
   reconcileMercadoPagoSales,
   getProducts,
@@ -75,7 +76,7 @@ import {
   FiCheckCircle,
   FiClock,
   FiCreditCard,
-  FiEye,
+  FiChevronRight,
   FiLayers,
   FiPackage,
   FiSearch,
@@ -203,7 +204,14 @@ const getStatusConfig = (status) =>
   };
 
 const StatusBadge = ({ status, sale }) => {
-  const config = getStatusConfig(status);
+  const config =
+    sale?.cancellationRefund === "REQUESTED"
+      ? {
+          label: "Cancelamento solicitado",
+          colorScheme: "orange",
+          icon: FiClock,
+        }
+      : getStatusConfig(status);
   return (
     <Badge
       colorScheme={config.colorScheme}
@@ -260,11 +268,13 @@ function formatDashboard(summary, periodDays) {
 }
 
 const SalesDashboard = ({ view = "overview" }) => {
+  const [searchParams] = useSearchParams();
+  const initialOrder = view === "sales" ? searchParams.get("pedido") || "" : "";
   const [visibleSales, setVisibleSales] = useState([]);
   const [totalSales, setTotalSales] = useState(0);
   const [dashboard, setDashboard] = useState(null);
   const [revision, setRevision] = useState(0);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(initialOrder);
   const salesPageSize = 10;
   const salesPageCount = Math.ceil(totalSales / salesPageSize);
   const [setupData, setSetupData] = useState({
@@ -277,7 +287,7 @@ const SalesDashboard = ({ view = "overview" }) => {
   const [loading, setLoading] = useState(true);
   const [reconcilingPayments, setReconcilingPayments] = useState(false);
   const [statusFilter, setStatusFilter] = useState("TODOS");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialOrder);
   const [salesPage, setSalesPage] = useState(0);
   const [dashboardPeriod, setDashboardPeriod] = useState("7d");
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -406,6 +416,28 @@ const SalesDashboard = ({ view = "overview" }) => {
     setSelectedSale(sale);
     onOpen();
   }
+
+  useEffect(() => {
+    if (!initialOrder || !/^\d+$/.test(initialOrder) || !customer?.username)
+      return;
+    const controller = new AbortController();
+    getSale(initialOrder, controller.signal)
+      .then((sale) => {
+        if (!controller.signal.aborted) {
+          setSelectedSale(sale);
+          onOpen();
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          errorNotification(
+            "Pedido indisponível",
+            "Não foi possível abrir este pedido.",
+          );
+        }
+      });
+    return () => controller.abort();
+  }, [initialOrder, customer?.username]);
 
   const changeStatus = async (saleId, status, trackingCode = "") => {
     setUpdatingStatus(true);
@@ -892,196 +924,71 @@ const SalesDashboard = ({ view = "overview" }) => {
                   </Box>
                 ) : (
                   <>
-                    <SimpleGrid
-                      display={{ base: "grid", md: "none" }}
-                      columns={{ base: 1, sm: 2 }}
-                      spacing={2}
-                      p={{ base: 2, sm: 3 }}
-                    >
-                      {visibleSales.map((sale) => (
-                        <Box
-                          key={sale.id}
-                          border="1px solid"
-                          borderColor="gray.200"
-                          borderRadius="lg"
-                          p={3}
-                          minW={0}
-                        >
-                          <Grid
-                            templateColumns="1fr auto"
-                            gap={2}
-                            alignItems="start"
-                          >
-                            <Box minW={0} gridColumn="1 / -1">
-                              <Text fontWeight="bold" noOfLines={1}>
-                                Pedido #{sale.id}
-                              </Text>
-                              <Text fontSize="xs" color="gray.500">
-                                {formatDate(sale.saleDate)}
-                              </Text>
-                            </Box>
-                            <Box minW={0}>
-                              <Text fontSize="xs" color="gray.500">
-                                Cliente
-                              </Text>
-                              <HStack spacing={2} minW={0}>
+                    <TableContainer>
+                      <Table size="sm" variant="simple">
+                        <Thead bg="gray.50">
+                          <Tr>
+                            <Th px={2}>Pedido</Th>
+                            <Th display={{ base: "none", sm: "table-cell" }}>
+                              Cliente
+                            </Th>
+                            <Th px={2}>Status</Th>
+                            <Th isNumeric px={2}>
+                              Valor
+                            </Th>
+                            <Th w="42px" px={1} />
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {visibleSales.map((sale) => (
+                            <Tr
+                              key={sale.id}
+                              cursor="pointer"
+                              _hover={{ bg: "gray.50" }}
+                              onClick={() => handleViewDetails(sale)}
+                            >
+                              <Td px={2} py={3}>
+                                <Text fontWeight="semibold">#{sale.id}</Text>
+                                <Text fontSize="xs" color="gray.500">
+                                  {formatDate(sale.saleDate)}
+                                </Text>
                                 <Text
-                                  fontSize="sm"
-                                  fontWeight="semibold"
-                                  noOfLines={1}
+                                  display={{ base: "block", sm: "none" }}
+                                  fontSize="xs"
+                                  color="gray.600"
                                 >
+                                  {sale.customer?.name || "Sem cliente"}
+                                </Text>
+                              </Td>
+                              <Td display={{ base: "none", sm: "table-cell" }}>
+                                <Text fontWeight="medium">
                                   {sale.customer?.name || "Sem cliente"}
                                 </Text>
                                 {sale.customer?.id == null &&
                                   sale.customer?.email && (
-                                    <Badge
-                                      flexShrink={0}
-                                      colorScheme="purple"
-                                      fontSize="10px"
-                                    >
+                                    <Badge colorScheme="purple">
                                       Convidado
                                     </Badge>
                                   )}
-                              </HStack>
-                            </Box>
-                            <Box textAlign="right">
-                              <Text fontSize="xs" color="gray.500">
-                                Total
-                              </Text>
-                              <Text
-                                fontSize="sm"
-                                fontWeight="bold"
-                                whiteSpace="nowrap"
-                              >
+                              </Td>
+                              <Td px={2}>
+                                <StatusBadge sale={sale} status={sale.status} />
+                              </Td>
+                              <Td isNumeric px={2} fontWeight="semibold">
                                 {formatCurrencyFromCents(
                                   getSaleAmounts(sale).totalCents,
                                 )}
-                              </Text>
-                            </Box>
-                            <Stack
-                              gridColumn="1 / -1"
-                              align="stretch"
-                              spacing={2}
-                            >
-                              <HStack wrap="wrap">
-                                <StatusBadge sale={sale} status={sale.status} />
-                                <Text fontSize="xs" color="gray.600">
-                                  {fulfillment(sale).name}
-                                </Text>
-                              </HStack>
-                              {normalizeStatus(sale.status) === "ENVIADO" && (
-                                <Text fontSize="sm" color="gray.600">
-                                  Aguardando confirmação do comprador
-                                </Text>
-                              )}
-                              <Button
-                                variant="outline"
-                                colorScheme="brand"
-                                minH="44px"
-                                onClick={() => handleViewDetails(sale)}
-                              >
-                                {getOrderAction(sale).nextStatus
-                                  ? "Ver e atualizar pedido"
-                                  : "Ver detalhes"}
-                              </Button>
-                            </Stack>
-                          </Grid>
-                        </Box>
-                      ))}
-                    </SimpleGrid>
-
-                    <TableContainer display={{ base: "none", md: "block" }}>
-                      <Table variant="simple">
-                        <Thead bg="gray.50">
-                          <Tr>
-                            <Th>Pedido</Th>
-                            <Th>Cliente</Th>
-                            <Th>Status</Th>
-                            <Th>Entrega</Th>
-                            <Th isNumeric>Valor</Th>
-                            <Th textAlign="right">Detalhes</Th>
-                          </Tr>
-                        </Thead>
-                        <Tbody>
-                          {visibleSales.map((sale) => {
-                            const items = getSaleItems(sale);
-                            const itemCount = items.reduce(
-                              (total, item) =>
-                                total + Number(item.quantity || 0),
-                              0,
-                            );
-
-                            return (
-                              <Tr key={sale.id} _hover={{ bg: "gray.50" }}>
-                                <Td>
-                                  <Text fontWeight="bold">#{sale.id}</Text>
-                                  <Text fontSize="sm" color="gray.500">
-                                    {formatDate(sale.saleDate)}
-                                  </Text>
-                                </Td>
-                                <Td maxW="260px">
-                                  <Text fontWeight="semibold" noOfLines={1}>
-                                    {sale.customer?.name || "Sem cliente"}
-                                    {sale.customer?.id == null &&
-                                      sale.customer?.email && (
-                                        <Badge
-                                          ml={2}
-                                          colorScheme="purple"
-                                          fontSize="10px"
-                                        >
-                                          Convidado
-                                        </Badge>
-                                      )}
-                                  </Text>
-                                  <Text
-                                    fontSize="sm"
-                                    color="gray.500"
-                                    noOfLines={1}
-                                  >
-                                    {sale.customer?.email || "Sem email"}
-                                  </Text>
-                                </Td>
-                                <Td>
-                                  <StatusBadge
-                                    sale={sale}
-                                    status={sale.status}
-                                  />
-                                </Td>
-                                <Td>
-                                  <HStack spacing={2} color="gray.700">
-                                    <Icon
-                                      as={
-                                        fulfillment(sale).name === "Retirada"
-                                          ? FiPackage
-                                          : FiTruck
-                                      }
-                                    />
-                                    <Text>{fulfillment(sale).name}</Text>
-                                  </HStack>
-                                  <Text fontSize="sm" color="gray.500">
-                                    {itemCount}{" "}
-                                    {itemCount === 1 ? "item" : "itens"}
-                                  </Text>
-                                </Td>
-                                <Td isNumeric fontWeight="bold">
-                                  {formatCurrencyFromCents(
-                                    getSaleAmounts(sale).totalCents,
-                                  )}
-                                </Td>
-                                <Td textAlign="right">
-                                  <Tooltip label="Ver detalhes do pedido">
-                                    <IconButton
-                                      aria-label="Ver detalhes do pedido"
-                                      icon={<FiEye />}
-                                      colorScheme="brand"
-                                      variant="solid"
-                                      onClick={() => handleViewDetails(sale)}
-                                    />
-                                  </Tooltip>
-                                </Td>
-                              </Tr>
-                            );
-                          })}
+                              </Td>
+                              <Td px={1}>
+                                <IconButton
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Abrir pedido #${sale.id}`}
+                                  icon={<FiChevronRight />}
+                                />
+                              </Td>
+                            </Tr>
+                          ))}
                         </Tbody>
                       </Table>
                     </TableContainer>
@@ -1164,23 +1071,6 @@ const SalesDashboard = ({ view = "overview" }) => {
                   sale={selectedSale}
                   status={selectedSale?.status}
                 />
-                <CancelOrder
-                  key={selectedSale?.id}
-                  sale={selectedSale}
-                  disabled={
-                    updatingStatus ||
-                    generatingLabel ||
-                    printingLabel ||
-                    refreshingTracking
-                  }
-                  amount={formatCurrencyFromCents(selectedAmounts.totalCents)}
-                  onChange={(updated) => {
-                    setSelectedSale((current) =>
-                      current?.id === updated.id ? updated : current,
-                    );
-                    fetchSales();
-                  }}
-                />
               </Flex>
             </Flex>
           </DrawerHeader>
@@ -1188,6 +1078,9 @@ const SalesDashboard = ({ view = "overview" }) => {
           <DrawerBody>
             {selectedSale ? (
               <Stack spacing={5}>
+                {!selectedSale.cancellationRefund && (
+                  <OrderProgress sale={selectedSale} />
+                )}
                 {selectedSale.cancellationRefund ? (
                   <CancellationSummary sale={selectedSale} />
                 ) : (
@@ -1202,7 +1095,6 @@ const SalesDashboard = ({ view = "overview" }) => {
                     onPrintLabel={printLabel}
                     isRefreshingTracking={refreshingTracking}
                     onRefreshTracking={refreshTracking}
-                    onSaveTracking={saveExternalTracking}
                   />
                 )}
                 {selectedStatus === "ENVIADO" && supportsTracking ? (
@@ -1407,7 +1299,26 @@ const SalesDashboard = ({ view = "overview" }) => {
               <Text>Nenhum detalhe disponível.</Text>
             )}
           </DrawerBody>
-          <DrawerFooter gap={3} flexWrap="wrap">
+          <DrawerFooter gap={3} flexWrap="wrap" borderTopWidth="1px">
+            <Box mr="auto">
+              <CancelOrder
+                key={selectedSale?.id}
+                sale={selectedSale}
+                disabled={
+                  updatingStatus ||
+                  generatingLabel ||
+                  printingLabel ||
+                  refreshingTracking
+                }
+                amount={formatCurrencyFromCents(selectedAmounts.totalCents)}
+                onChange={(updated) => {
+                  setSelectedSale((current) =>
+                    current?.id === updated.id ? updated : current,
+                  );
+                  fetchSales();
+                }}
+              />
+            </Box>
             <Button variant="ghost" onClick={onClose}>
               Fechar
             </Button>
@@ -1612,7 +1523,7 @@ const SalesDashboard = ({ view = "overview" }) => {
                 }
               }}
             >
-              Confirmar alteração
+              {pendingStatus === "ENVIADO" ? "Confirmar" : "Iniciar separação"}
             </Button>
           </DrawerFooter>
         </DrawerContent>
@@ -2020,6 +1931,46 @@ const SetupChecklist = ({ setupData }) => {
   );
 };
 
+function OrderProgress({ sale }) {
+  const steps = [
+    ["APROVADO", "Pago"],
+    ["PREPARANDO", "Em separação"],
+    ["ENVIADO", fulfillment(sale).label],
+    ["ENTREGUE", "Entregue"],
+  ];
+  const current = steps.findIndex(
+    ([status]) => status === normalizeStatus(sale.status),
+  );
+  if (current < 0) return null;
+
+  return (
+    <Flex as="ol" aria-label="Andamento do pedido" listStyleType="none" gap={1}>
+      {steps.map(([status, label], index) => (
+        <Box
+          as="li"
+          key={status}
+          flex={1}
+          aria-current={current === index ? "step" : undefined}
+        >
+          <Box
+            h={1}
+            rounded="full"
+            bg={index <= current ? "brand.500" : "line"}
+          />
+          <Text
+            mt={2}
+            fontSize="xs"
+            fontWeight={index === current ? "bold" : "normal"}
+            color={index <= current ? "brand.700" : "muted"}
+          >
+            {label}
+          </Text>
+        </Box>
+      ))}
+    </Flex>
+  );
+}
+
 const OrderOperationPanel = ({
   sale,
   action,
@@ -2031,9 +1982,53 @@ const OrderOperationPanel = ({
   onPrintLabel,
   isRefreshingTracking,
   onRefreshTracking,
-  onSaveTracking,
 }) => {
   const usesMelhorEnvio = sale.shippingMethod?.startsWith("melhor_envio:");
+  const status = normalizeStatus(sale.status);
+  const needsLabel =
+    status === "PREPARANDO" && usesMelhorEnvio && !sale.melhorEnvioShipmentId;
+  const needsPrint =
+    status === "PREPARANDO" &&
+    !!sale.melhorEnvioShipmentId &&
+    !sale.melhorEnvioLabelUrl;
+  const canPrint = status === "PREPARANDO" && !!sale.melhorEnvioShipmentId;
+  const canRefresh = status === "ENVIADO" && !!sale.melhorEnvioShipmentId;
+  const primary = needsLabel
+    ? {
+        label: "Gerar etiqueta",
+        run: () => onGenerateLabel(sale.id),
+        busy: isGeneratingLabel,
+      }
+    : needsPrint
+      ? {
+          label: "Imprimir etiqueta",
+          run: () => onPrintLabel(sale.id),
+          busy: isPrintingLabel,
+        }
+      : action.nextStatus
+        ? {
+            label: action.buttonLabel,
+            run: () => onChangeStatus(sale.id, action.nextStatus),
+            busy: isLoading,
+          }
+        : canRefresh
+          ? {
+              label: "Atualizar rastreio",
+              run: () => onRefreshTracking(sale.id),
+              busy: isRefreshingTracking,
+            }
+          : null;
+  const secondary = [];
+  if (canPrint && !needsPrint)
+    secondary.push({
+      label: "Reimprimir etiqueta",
+      run: () => onPrintLabel(sale.id),
+    });
+  if ((needsLabel || needsPrint) && action.nextStatus)
+    secondary.push({
+      label: needsLabel ? "Já postei por fora" : "Já postei o pacote",
+      run: () => onChangeStatus(sale.id, action.nextStatus),
+    });
   return (
     <Box
       border="1px solid"
@@ -2063,59 +2058,54 @@ const OrderOperationPanel = ({
           </Flex>
           <Box>
             <Text color="gray.500" fontSize="xs" fontWeight="bold">
-              {action.nextStatus ? "Próxima tarefa" : "Situação do pedido"}
+              {fulfillment(sale).name}
             </Text>
-            <Text fontWeight="bold" fontSize="xl" lineHeight="short">
-              {action.title}
+            <Text fontWeight="semibold" fontSize="md" lineHeight="short">
+              {needsLabel
+                ? "Gerar etiqueta de envio"
+                : needsPrint
+                  ? "Imprimir etiqueta de envio"
+                  : action.title}
             </Text>
             <Text color="gray.600" fontSize="sm">
-              {action.description}
+              {needsLabel
+                ? "Compre a etiqueta antes de postar o pacote."
+                : needsPrint
+                  ? "Imprima e cole a etiqueta no pacote."
+                  : action.description}
             </Text>
           </Box>
         </HStack>
 
-        <Flex gap={2} direction={{ base: "column", sm: "row" }}>
-          {normalizeStatus(sale.status) === "PREPARANDO" &&
-          usesMelhorEnvio &&
-          !sale.melhorEnvioShipmentId ? (
+        <Stack spacing={1} flexShrink={0}>
+          {primary && (
             <Button
-              colorScheme="orange"
-              isLoading={isGeneratingLabel}
-              onClick={() => onGenerateLabel(sale.id)}
+              colorScheme="brand"
+              variant={canRefresh ? "outline" : "solid"}
+              isLoading={primary.busy}
+              isDisabled={
+                isLoading ||
+                isGeneratingLabel ||
+                isPrintingLabel ||
+                isRefreshingTracking
+              }
+              onClick={primary.run}
             >
-              Gerar etiqueta
+              {primary.label}
             </Button>
-          ) : null}
-          {normalizeStatus(sale.status) === "PREPARANDO" &&
-          sale.melhorEnvioShipmentId ? (
+          )}
+          {secondary.map((item) => (
             <Button
-              colorScheme="gray"
-              isLoading={isPrintingLabel}
-              onClick={() => onPrintLabel(sale.id)}
+              key={item.label}
+              variant="ghost"
+              size="sm"
+              isDisabled={isLoading || isGeneratingLabel || isPrintingLabel}
+              onClick={item.run}
             >
-              Imprimir etiqueta
+              {item.label}
             </Button>
-          ) : null}
-          {action.nextStatus ? (
-            <Button
-              colorScheme={action.colorScheme}
-              isLoading={isLoading}
-              onClick={() => onChangeStatus(sale.id, action.nextStatus)}
-            >
-              {action.buttonLabel}
-            </Button>
-          ) : null}
-          {normalizeStatus(sale.status) === "ENVIADO" &&
-          sale.melhorEnvioShipmentId ? (
-            <Button
-              colorScheme="orange"
-              isLoading={isRefreshingTracking}
-              onClick={() => onRefreshTracking(sale.id)}
-            >
-              Atualizar rastreio
-            </Button>
-          ) : null}
-        </Flex>
+          ))}
+        </Stack>
       </Flex>
     </Box>
   );

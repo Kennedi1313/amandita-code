@@ -46,8 +46,7 @@ public class ProductJPADataAccessService implements ProductDao {
                                                          boolean publishedOnly, boolean promoOnly, boolean inStockOnly,
                                                          Integer minPrice, Integer maxPrice, String sort) {
         Sort order = switch (sort == null ? "newest" : sort) {
-            case "price_asc" -> Sort.by(Sort.Direction.ASC, "price");
-            case "price_desc" -> Sort.by(Sort.Direction.DESC, "price");
+
             case "name" -> Sort.by(Sort.Direction.ASC, "name");
             default -> Sort.by(Sort.Direction.DESC, "id");
         };
@@ -55,8 +54,9 @@ public class ProductJPADataAccessService implements ProductDao {
             order = order.and(Sort.by(Sort.Direction.DESC, "id"));
         }
         Pageable pageable = PageRequest.of(page, size, order);
+        int direction = "price_asc".equals(sort) ? 1 : "price_desc".equals(sort) ? -1 : 0;
         return productRepository.filterCategoryProducts(storeId, categories, publishedOnly, promoOnly,
-                inStockOnly, minPrice, maxPrice, pageable);
+                inStockOnly, minPrice, maxPrice, direction, pageable);
     }
 
     @Override

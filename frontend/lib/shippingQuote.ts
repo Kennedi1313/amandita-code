@@ -7,6 +7,10 @@ type Quote = {
   kiziQuoteToken?: string;
 };
 
+// Shipping configuration and provider diagnostics are private to the merchant.
+export const shippingUnavailableMessage =
+  "Não foi possível calcular esta entrega agora. Escolha outra opção, se disponível, ou tente novamente.";
+
 export function quoteCents(quote: Quote) {
   const raw = quote.custom_price ?? quote.price;
   if (raw == null || String(raw).trim() === "") return Number.NaN;

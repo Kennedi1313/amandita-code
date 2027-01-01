@@ -87,14 +87,14 @@ export default function Search() {
           <button
             type="button"
             onClick={fetchProducts}
-            className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-gray-950 px-5 text-sm font-semibold text-white transition hover:bg-gray-800"
+            className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:bg-primary-hover"
           >
             Tentar novamente
           </button>
         ) : (
           <Link
             href="/"
-            className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-gray-950 px-5 text-sm font-semibold text-white transition hover:bg-gray-800"
+            className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:bg-primary-hover"
           >
             Ver destaques da loja
           </Link>

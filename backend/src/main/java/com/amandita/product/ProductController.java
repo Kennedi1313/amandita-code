@@ -205,6 +205,12 @@ public class ProductController {
         productService.validateProductImageCount(productId, files, imagesToDelete, storeId);
         productService.updateProduct(productId, productUpdateRequest, storeId);
         productService.updateProductImages(productId, files, imagesToDelete, storeId);
+        if (productUpdateRequest.imageOrder() != null) {
+            List<String> imageIds = productService.resolveImageOrder(
+                    productId, productUpdateRequest.imageOrder(), files.size(), storeId);
+            productImageService.reorder(productId, imageIds);
+            productService.setImageCover(productId, imageIds, storeId);
+        }
     }
 
     @GetMapping("{productId}/images")

@@ -77,6 +77,9 @@ public class MercadoPagoCheckoutService {
         if (StringUtils.isBlank(store.getMpAccessToken())) {
             throw new IllegalStateException("Conecte primeiro a conta Mercado Pago desta loja.");
         }
+        if (!store.isMercadoPagoEnabled()) {
+            throw new IllegalStateException("O Mercado Pago está desativado nesta loja.");
+        }
         if (request == null || request.saleRequest() == null) throw new IllegalArgumentException("Carrinho vazio.");
         validateShippingQuote(request.saleRequest(), storeId);
 

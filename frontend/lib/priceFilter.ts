@@ -1,12 +1,8 @@
-// Whole reais near zero, wider steps for larger purchases. Text fields
-// allow exact cents and prices above the last slider mark.
-export const priceSteps = [
-  ...Array.from({ length: 101 }, (_, i) => i),
-  ...Array.from({ length: 80 }, (_, i) => 105 + i * 5),
-  ...Array.from({ length: 50 }, (_, i) => 510 + i * 10),
-  ...Array.from({ length: 40 }, (_, i) => 1050 + i * 50),
-  ...Array.from({ length: 20 }, (_, i) => 3100 + i * 100),
-];
+export type PriceRange = { minPrice: number | null; maxPrice: number | null };
+
+export function centsToPrice(cents: number) {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
 
 export function priceToCents(raw: string): number | null {
   const value = raw.trim().replace(/^R\$\s*/i, "");

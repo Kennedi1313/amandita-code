@@ -301,7 +301,7 @@ public class CheckoutProService {
 
         if (item.getVariationId() != null) {
             variation = product.getVariations().stream()
-                    .filter(candidate -> item.getVariationId().equals(candidate.getId()))
+                    .filter(candidate -> !candidate.isArchived() && item.getVariationId().equals(candidate.getId()))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Variação não encontrada: " + item.getVariationId()));
             unitPrice = variation.getPrice();

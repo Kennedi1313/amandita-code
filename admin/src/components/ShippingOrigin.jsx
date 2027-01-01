@@ -4,11 +4,18 @@ import {
   Button,
   FormControl,
   FormLabel,
+  HStack,
   Input,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
+  IconButton,
   SimpleGrid,
   Stack,
   Text,
 } from "@chakra-ui/react";
+import { FiEdit2, FiMoreHorizontal } from "react-icons/fi";
 import { saveShippingOrigin } from "../services/client.js";
 
 const fields = [
@@ -47,7 +54,35 @@ export default function ShippingOrigin({ address, onSave }) {
 
   return (
     <Stack mt={3} p={4} borderWidth="1px" borderRadius="md" spacing={3}>
-      <Text fontWeight="semibold">Endereço de postagem</Text>
+      <HStack justify="space-between" align="center">
+        <Text fontWeight="semibold">Endereço de postagem</Text>
+        {complete && !draft && (
+          <HStack spacing={1}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              leftIcon={<FiEdit2 />}
+              isDisabled={!!busy}
+              onClick={() => {
+                setDraft({ ...address });
+                setMessage("");
+              }}
+            >
+              Editar
+            </Button>
+            <Menu>
+            <MenuButton as={IconButton} type="button" size="sm" variant="ghost"
+              aria-label="Mais opções do endereço" icon={<FiMoreHorizontal />} />
+            <MenuList>
+              <MenuItem onClick={() => save(false)} isDisabled={!!busy}>
+                Atualizar pelo Melhor Envio
+              </MenuItem>
+            </MenuList>
+            </Menu>
+          </HStack>
+        )}
+      </HStack>
       {complete ? (
         <Text fontSize="sm">
           {address.street}, {address.number} — {address.district},{" "}
@@ -86,6 +121,7 @@ export default function ShippingOrigin({ address, onSave }) {
               </FormControl>
             ))}
           </SimpleGrid>
+          <HStack spacing={2} flexWrap="wrap">
           <Button
             type="button"
             colorScheme="brand"
@@ -97,6 +133,7 @@ export default function ShippingOrigin({ address, onSave }) {
           <Button
             type="button"
             isDisabled={!!busy}
+            variant="ghost"
             onClick={() => {
               setDraft(null);
               setMessage("");
@@ -104,27 +141,28 @@ export default function ShippingOrigin({ address, onSave }) {
           >
             Cancelar
           </Button>
+          </HStack>
         </>
       ) : (
         <>
-          <Button
-            type="button"
-            isLoading={busy === "sync"}
-            onClick={() => save(false)}
-          >
-            Atualizar pelo Melhor Envio
-          </Button>
-          <Button
+          {!complete && (
+            <Button type="button" isLoading={busy === "sync"} colorScheme="brand"
+              onClick={() => save(false)}>
+              Buscar endereço no Melhor Envio
+            </Button>
+          )}
+          {!complete && <Button
             variant="link"
             type="button"
+            alignSelf="flex-start"
             isDisabled={!!busy}
             onClick={() => {
               setDraft({ ...address });
               setMessage("");
             }}
           >
-            {complete ? "Editar endereço" : "Informar manualmente"}
-          </Button>
+            Informar manualmente
+          </Button>}
         </>
       )}
       {message && (

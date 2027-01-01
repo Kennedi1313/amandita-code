@@ -2,6 +2,52 @@
 @tailwind utilities;
 @tailwind components;
 
+:root {
+  --color-primary: #327449;
+  --color-primary-hover: #1f633c;
+  --color-secondary: #103d2b;
+  --color-accent: #81c44c;
+  --color-background: #f7f9f5;
+  --color-surface: #ffffff;
+  --color-border: #e5ecdf;
+  --color-text: #202b25;
+  --color-text-muted: #58665d;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+  --control-height: 2.75rem;
+}
+
+@layer components {
+  .store-button-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 text-sm font-semibold;
+    min-height: var(--control-height);
+    border-radius: var(--radius-control);
+    background: var(--color-primary);
+    color: white;
+    transition: background-color 160ms ease;
+  }
+
+  .store-button-primary:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+  }
+
+  .store-button-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .checkout-edit {
+    @apply inline-flex shrink-0 items-center text-sm font-medium text-primary hover:underline;
+    min-height: var(--control-height);
+  }
+
+  .store-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+}
+
 @font-face {
   font-family: "DreamAvenue"; /*Can be any text*/
   src:

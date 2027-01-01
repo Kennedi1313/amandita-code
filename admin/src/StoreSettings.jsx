@@ -4,7 +4,7 @@ import {
   photoErrorMessage,
   preparePhoto,
 } from "./services/photos.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -16,6 +16,10 @@ import {
   IconButton,
   Image,
   Input,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
   SimpleGrid,
   Spinner,
   Stack,
@@ -49,6 +53,10 @@ import {
   FiPlus,
   FiTrash2,
   FiTruck,
+  FiMapPin,
+  FiPackage,
+  FiShoppingBag,
+  FiMoreHorizontal,
 } from "react-icons/fi";
 import { SiMercadopago } from "react-icons/si";
 
@@ -98,9 +106,13 @@ const normalizePickupAddress = (address) => ({
 
 const MoneyInput = ({ value, onChange, ...inputProps }) => {
   const [draft, setDraft] = useState(centsToDecimal(value));
+  const emittedValue = useRef(value);
 
   useEffect(() => {
-    setDraft(centsToDecimal(value));
+    if (value !== emittedValue.current) {
+      emittedValue.current = value;
+      setDraft(centsToDecimal(value));
+    }
   }, [value]);
 
   const commitDraft = () => {
@@ -115,7 +127,13 @@ const MoneyInput = ({ value, onChange, ...inputProps }) => {
       type="text"
       inputMode="decimal"
       value={draft}
-      onChange={(event) => setDraft(event.target.value.replace(/[^\d,.]/g, ""))}
+      onChange={(event) => {
+        const next = event.target.value.replace(/[^\d,.]/g, "");
+        const cents = decimalToCents(next);
+        setDraft(next);
+        emittedValue.current = cents;
+        onChange(cents);
+      }}
       onFocus={(event) => event.target.select()}
       onBlur={commitDraft}
     />
@@ -137,6 +155,8 @@ const StoreSettings = ({ section = "store" }) => {
     pickupEnabled: false,
     pickupAddress: emptyPickupAddress(),
     melhorEnvioOriginAddress: emptyPickupAddress(),
+    melhorEnvioEnabled: false,
+    mercadoPagoEnabled: false,
     localDeliveryEnabled: false,
     localDeliveryFee: 0,
     deliveryDistanceRanges: [],
@@ -149,9 +169,10 @@ const StoreSettings = ({ section = "store" }) => {
   const [uploadingImage, setUploadingImage] = useState("");
   const [plan, setPlan] = useState("FREE");
   const [mercadoPagoConfigured, setMercadoPagoConfigured] = useState(false);
+  const [savedStore, setSavedStore] = useState(null);
   const [mercadoPagoConnecting, setMercadoPagoConnecting] = useState(false);
   const [melhorEnvioConfigured, setMelhorEnvioConfigured] = useState(false);
-  const [melhorEnvioOpen, setMelhorEnvioOpen] = useState(false);
+  const [shippingTab, setShippingTab] = useState("pickup");
   const [melhorEnvioConnecting, setMelhorEnvioConnecting] = useState(false);
   const [pickupCepLoading, setPickupCepLoading] = useState(false);
   const [originCepLoading, setOriginCepLoading] = useState(false);
@@ -182,20 +203,20 @@ const StoreSettings = ({ section = "store" }) => {
         "Melhor Envio conectado",
         "Confira o endereço de postagem e as medidas dos produtos antes de vender.",
       );
-      setMelhorEnvioOpen(true);
+      setShippingTab("melhor");
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (melhorEnvioResult === "error") {
       errorNotification(
         "Conexão não concluída",
         "Não foi possível conectar o Melhor Envio. Tente novamente.",
       );
-      setMelhorEnvioOpen(true);
+      setShippingTab("melhor");
       window.history.replaceState({}, document.title, window.location.pathname);
     }
     getStoreInfo()
       .then((res) => {
         setPlan(res.data.plan || "FREE");
-        setStore({
+        const nextStore = {
           name: res.data.name || "",
           taxDocument: res.data.taxDocument || "",
           domain: res.data.domain || "",
@@ -211,6 +232,8 @@ const StoreSettings = ({ section = "store" }) => {
           melhorEnvioOriginAddress: normalizePickupAddress(
             res.data.melhorEnvioOriginAddress,
           ),
+          melhorEnvioEnabled: res.data.melhorEnvioEnabled === true,
+          mercadoPagoEnabled: res.data.mercadoPagoEnabled === true,
           localDeliveryEnabled: res.data.localDeliveryEnabled === true,
           localDeliveryFee: res.data.localDeliveryFee || 0,
           deliveryDistanceRanges: (res.data.deliveryDistanceRanges || []).map(
@@ -219,10 +242,11 @@ const StoreSettings = ({ section = "store" }) => {
           freeShippingMinAmount: res.data.freeShippingMinAmount || 0,
           shippingOriginZip: res.data.shippingOriginZip || "",
           localDeliveryEta: res.data.localDeliveryEta || "",
-        });
+        };
+        setStore(nextStore);
+        setSavedStore(nextStore);
         setMercadoPagoConfigured(res.data.mercadoPagoConfigured === true);
         setMelhorEnvioConfigured(res.data.melhorEnvioConfigured === true);
-        setMelhorEnvioOpen(res.data.melhorEnvioConfigured === true);
       })
       .catch((err) => {
         errorNotification(
@@ -349,7 +373,7 @@ const StoreSettings = ({ section = "store" }) => {
     try {
       const response = await updateStoreInfo(store);
       setPlan(response.data.plan || plan);
-      setStore({
+      const nextStore = {
         name: response.data.name || "",
         taxDocument: response.data.taxDocument || "",
         domain: response.data.domain || "",
@@ -369,6 +393,8 @@ const StoreSettings = ({ section = "store" }) => {
           response.data.melhorEnvioOriginAddress ||
             store.melhorEnvioOriginAddress,
         ),
+        melhorEnvioEnabled: response.data.melhorEnvioEnabled === true,
+        mercadoPagoEnabled: response.data.mercadoPagoEnabled === true,
         localDeliveryEnabled: response.data.localDeliveryEnabled === true,
         localDeliveryFee: response.data.localDeliveryFee || 0,
         deliveryDistanceRanges: (
@@ -377,7 +403,9 @@ const StoreSettings = ({ section = "store" }) => {
         freeShippingMinAmount: response.data.freeShippingMinAmount || 0,
         shippingOriginZip: response.data.shippingOriginZip || "",
         localDeliveryEta: response.data.localDeliveryEta || "",
-      });
+      };
+      setStore(nextStore);
+      setSavedStore(nextStore);
       successNotification("Loja atualizada", "Dados salvos com sucesso.");
     } catch (err) {
       errorNotification(
@@ -404,6 +432,7 @@ const StoreSettings = ({ section = "store" }) => {
       const url = response.data[field];
       if (!url) throw new Error("Missing image URL");
       setStore((current) => ({ ...current, [field]: url }));
+      setSavedStore((current) => current && ({ ...current, [field]: url }));
       successNotification(
         "Imagem atualizada",
         "A vitrine já usa a nova imagem.",
@@ -429,6 +458,7 @@ const StoreSettings = ({ section = "store" }) => {
         ...current,
         [field]: response.data[field] || "",
       }));
+      setSavedStore((current) => current && ({ ...current, [field]: response.data[field] || "" }));
       successNotification(
         `${label} removido`,
         `${label} removido com sucesso.`,
@@ -472,11 +502,17 @@ const StoreSettings = ({ section = "store" }) => {
     store.deliveryDistanceRanges.length > 0,
   );
   const shippingConfigured =
-    (store.pickupEnabled && pickupAddressConfigured) || localDeliveryConfigured;
-  const paymentConfigured = mercadoPagoConfigured;
+    (store.pickupEnabled && pickupAddressConfigured) || localDeliveryConfigured ||
+    (plan === "COMPLETE" && melhorEnvioConfigured && store.melhorEnvioEnabled &&
+      store.melhorEnvioOriginAddress.zip.replace(/\D/g, "").length === 8 &&
+      Boolean(store.melhorEnvioOriginAddress.street && store.melhorEnvioOriginAddress.number &&
+        store.melhorEnvioOriginAddress.district && store.melhorEnvioOriginAddress.city &&
+        store.melhorEnvioOriginAddress.state));
+  const paymentConfigured = mercadoPagoConfigured && store.mercadoPagoEnabled;
   const isCompletePlan = plan === "COMPLETE";
   const onlineCheckoutEnabled =
     isCompletePlan && paymentConfigured && shippingConfigured;
+  const hasChanges = savedStore !== null && JSON.stringify(store) !== JSON.stringify(savedStore);
   const pageConfigured =
     section === "payments"
       ? isCompletePlan && paymentConfigured
@@ -600,10 +636,7 @@ const StoreSettings = ({ section = "store" }) => {
             </Box>
           )}
 
-          <Box
-            as={section === "payments" ? "div" : "form"}
-            onSubmit={section === "payments" ? undefined : handleSubmit}
-          >
+          <Box as="form" onSubmit={handleSubmit}>
             <Stack spacing={5}>
               {section === "store" && (
                 <FormControl>
@@ -764,92 +797,129 @@ const StoreSettings = ({ section = "store" }) => {
               )}
 
               {section === "payments" && (
-                <Box borderTop="1px solid #eee" pt={6}>
-                  <Box
-                    border="1px solid"
-                    borderColor={
-                      mercadoPagoConfigured ? "brand.200" : "gray.200"
-                    }
-                    bg={mercadoPagoConfigured ? "brand.50" : "white"}
-                    borderRadius="lg"
-                    p={{ base: 3, sm: 5 }}
-                    mb={6}
-                  >
-                    <HStack
-                      align="start"
-                      spacing={4}
-                      direction={{ base: "column", sm: "row" }}
-                    >
-                      <Box bg="white" color="brand.800" borderRadius="lg" p={2}>
-                        <Icon as={SiMercadopago} boxSize={12} />
-                      </Box>
-                      <Box flex="1" minW={0} w="full">
-                        <HStack
-                          mb={4}
-                          justify="space-between"
-                          align="center"
-                          flexWrap="wrap"
-                        >
-                          <Heading size="sm">Mercado Pago</Heading>
-                          {!isCompletePlan && (
-                            <Button
-                              as="a"
-                              href="/dashboard/plan"
-                              mt={4}
-                              ml={{ base: 0, sm: 3 }}
-                              variant="link"
-                              colorScheme="brand"
-                            >
+                <Box borderTopWidth="1px" borderColor="gray.100" pt={6}>
+                  <Stack spacing={5}>
+                    <Box>
+                      <Heading size="md" mb={1}>Formas de recebimento</Heading>
+                      <Text color="gray.600" fontSize="sm">
+                        Gerencie os pagamentos disponíveis no checkout.
+                      </Text>
+                    </Box>
+                    <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl"
+                      bg="white" p={{ base: 4, sm: 5 }}>
+                      <HStack justify="space-between" align="start" spacing={4}>
+                        <Text fontWeight="semibold">Mercado Pago</Text>
+                        <Switch
+                          colorScheme="brand"
+                          isChecked={mercadoPagoConfigured && store.mercadoPagoEnabled}
+                          isDisabled={!isCompletePlan || !mercadoPagoConfigured}
+                          onChange={(event) => updateField("mercadoPagoEnabled", event.target.checked)}
+                          aria-label="Ativar recebimentos pelo Mercado Pago"
+                        />
+                      </HStack>
+                      <Box mt={5} pt={4} borderTopWidth="1px" borderColor="gray.100">
+                        {!isCompletePlan && (
+                          <HStack mb={4} justify="space-between" flexWrap="wrap">
+                            <Text color="gray.600" fontSize="sm">Disponível no plano Completo.</Text>
+                            <Button as="a" href="/dashboard/plan" size="sm" variant="link" colorScheme="brand">
                               Ver plano Completo
                             </Button>
+                          </HStack>
+                        )}
+                        <HStack align="start" spacing={3} bg="gray.50" p={3} borderRadius="lg">
+                          <Icon as={SiMercadopago} color="brand.700" boxSize={6} />
+                          <Box flex={1}>
+                            <Text fontWeight="semibold" fontSize="sm">
+                              {mercadoPagoConfigured ? "Conta conectada" : "Conta não conectada"}
+                            </Text>
+                            <Text color="gray.600" fontSize="sm">
+                              {!mercadoPagoConfigured ? "Conecte uma conta para receber pagamentos."
+                                : store.mercadoPagoEnabled ? "Recebimentos ativos no checkout."
+                                  : "Recebimentos desativados. A conta continua conectada."}
+                            </Text>
+                          </Box>
+                          {mercadoPagoConfigured && (
+                            <Menu>
+                              <MenuButton as={IconButton} type="button" size="sm" variant="ghost"
+                                aria-label="Mais opções do Mercado Pago" icon={<FiMoreHorizontal />} />
+                              <MenuList>
+                                <MenuItem onClick={handleMercadoPagoConnect} isDisabled={!isCompletePlan || mercadoPagoConnecting}>
+                                  Reconectar conta
+                                </MenuItem>
+                              </MenuList>
+                            </Menu>
                           )}
                         </HStack>
-
-                        <Text
-                          color={
-                            mercadoPagoConfigured ? "green.700" : "gray.600"
-                          }
-                          fontSize="sm"
-                          fontWeight="semibold"
-                          mt={3}
-                        >
-                          {!isCompletePlan
-                            ? mercadoPagoConfigured
-                              ? "✓ Conta conectada; disponível no plano Completo"
-                              : "Disponível no plano Completo"
-                            : mercadoPagoConfigured
-                              ? "Conta conectada"
-                              : "Conta não conectada"}
-                        </Text>
-                        <Button
-                          mt={4}
-                          leftIcon={
-                            <Icon boxSize={"30px"} as={SiMercadopago} />
-                          }
-                          colorScheme="brand"
-                          onClick={handleMercadoPagoConnect}
-                          isDisabled={!isCompletePlan}
-                          isLoading={mercadoPagoConnecting}
-                          loadingText="Abrindo Mercado Pago"
-                          width={{ base: "full", sm: "auto" }}
-                          whiteSpace="normal"
-                          height="auto"
-                          minH="40px"
-                          py={2}
-                        >
-                          {mercadoPagoConfigured
-                            ? "Reconectar conta Mercado Pago"
-                            : "Conectar Mercado Pago"}
-                        </Button>
+                        {!mercadoPagoConfigured && isCompletePlan && (
+                          <Button type="button" mt={4} colorScheme="brand"
+                            onClick={handleMercadoPagoConnect} isLoading={mercadoPagoConnecting}
+                            loadingText="Abrindo Mercado Pago">
+                            Conectar Mercado Pago
+                          </Button>
+                        )}
                       </Box>
-                    </HStack>
-                  </Box>
+                    </Box>
+                  </Stack>
                 </Box>
               )}
 
               {section === "shipping" && (
                 <Box borderTop="1px solid #eee" pt={6}>
-                  <Stack spacing={4}>
+                  <Stack spacing={5}>
+                    <Box>
+                      <Heading size="md" mb={1}>Formas de entrega</Heading>
+                      <Text color="gray.600" fontSize="sm">
+                        Escolha uma modalidade para configurar.
+                      </Text>
+                    </Box>
+                    <SimpleGrid columns={{ base: 1, md: 3 }} spacing={3}>
+                      {[
+                        { id: "pickup", title: "Retirada", icon: FiShoppingBag,
+                          detail: store.pickupEnabled ? "Ativa" : "Desativada" },
+                        { id: "local", title: "Entrega local", icon: FiMapPin,
+                          detail: !isCompletePlan ? "Plano Completo" : store.localDeliveryEnabled ? "Ativa" : "Desativada" },
+                        { id: "melhor", title: "Melhor Envio", icon: FiTruck,
+                          detail: !isCompletePlan ? "Plano Completo" : !melhorEnvioConfigured ? "Não conectado"
+                            : store.melhorEnvioEnabled ? "Ativo" : "Desativado" },
+                      ].map(({ id, title, icon, detail }) => (
+                        <Box
+                          as="button"
+                          type="button"
+                          key={id}
+                          aria-pressed={shippingTab === id}
+                          textAlign="left"
+                          borderWidth="1px"
+                          borderColor={shippingTab === id ? "brand.500" : "gray.200"}
+                          bg={shippingTab === id ? "brand.50" : "white"}
+                          borderRadius="xl"
+                          p={4}
+                          transition="border-color 0.15s"
+                          _hover={{ borderColor: "brand.400" }}
+                          _focusVisible={{ outline: "2px solid", outlineColor: "brand.500" }}
+                          onClick={() => setShippingTab(id)}
+                        >
+                          <HStack spacing={3}>
+                            <Box
+                              display="grid"
+                              placeItems="center"
+                              w={10}
+                              h={10}
+                              borderRadius="lg"
+                              bg={shippingTab === id ? "brand.100" : "gray.100"}
+                              color={shippingTab === id ? "brand.700" : "gray.600"}
+                              flexShrink={0}
+                            >
+                              <Icon as={icon} boxSize={5} />
+                            </Box>
+                            <Box>
+                              <Text fontWeight="semibold">{title}</Text>
+                              <Text fontSize="sm" color="gray.600">{detail}</Text>
+                            </Box>
+                          </HStack>
+                        </Box>
+                      ))}
+                    </SimpleGrid>
+                    {shippingTab === "pickup" && (
                     <Box
                       borderWidth="1px"
                       borderColor={
@@ -1023,7 +1093,9 @@ const StoreSettings = ({ section = "store" }) => {
                         </Stack>
                       )}
                     </Box>
+                    )}
 
+                    {shippingTab === "local" && (
                     <Box
                       borderWidth="1px"
                       borderColor={
@@ -1178,6 +1250,7 @@ const StoreSettings = ({ section = "store" }) => {
                                 <Button
                                   type="button"
                                   size="sm"
+                                  variant="outline"
                                   leftIcon={<FiPlus />}
                                   width={{ base: "full", sm: "auto" }}
                                   flexShrink={0}
@@ -1281,7 +1354,9 @@ const StoreSettings = ({ section = "store" }) => {
                         )}
                       </Box>
                     </Box>
+                    )}
 
+                    {shippingTab === "melhor" && (
                     <Box
                       borderWidth="1px"
                       borderColor={
@@ -1321,64 +1396,75 @@ const StoreSettings = ({ section = "store" }) => {
                         minW={0}
                         opacity={!isCompletePlan ? 0.6 : 1}
                       >
-                        <HStack
-                          justify="space-between"
-                          align="start"
-                          spacing={4}
-                        >
+                        <HStack justify="space-between" align="start" spacing={4}>
                           <Box>
                             <Text fontWeight="semibold">Melhor Envio</Text>
                           </Box>
                           <Switch
                             colorScheme="brand"
-                            isChecked={melhorEnvioOpen}
-                            onChange={(event) =>
-                              setMelhorEnvioOpen(event.target.checked)
-                            }
-                            isDisabled={!isCompletePlan}
-                            aria-label="Abrir configuração do Melhor Envio"
+                            isChecked={melhorEnvioConfigured && store.melhorEnvioEnabled}
+                            isDisabled={!isCompletePlan || !melhorEnvioConfigured}
+                            onChange={(event) => updateField("melhorEnvioEnabled", event.target.checked)}
+                            aria-label="Ativar frete pelo Melhor Envio"
                           />
                         </HStack>
-                        {melhorEnvioOpen && (
                           <Box
                             mt={5}
                             pt={4}
                             borderTopWidth="1px"
                             borderColor="gray.100"
                           >
-                            <Text fontSize="sm" color="gray.600">
-                              Conecte sua conta do Melhor Envio para consultar
-                              transportadoras, prazos e preços automaticamente
-                              no checkout. Você será levado ao ambiente seguro
-                              do Melhor Envio para autorizar a integração.
-                            </Text>
-                            <Text
-                              fontSize="sm"
-                              color={
-                                melhorEnvioConfigured ? "green.700" : "gray.600"
-                              }
-                              fontWeight="semibold"
-                              mt={3}
-                            >
-                              {melhorEnvioConfigured
-                                ? "✓ Conta Melhor Envio conectada"
-                                : "○ Nenhuma conta Melhor Envio conectada"}
-                            </Text>
+                            <HStack align="start" spacing={3} bg="gray.50" p={3} borderRadius="lg">
+                              <Icon as={melhorEnvioConfigured ? FiCheckCircle : FiTruck}
+                                color={melhorEnvioConfigured ? "green.600" : "gray.500"} boxSize={5} mt={0.5} />
+                              <Box flex={1}>
+                                <Text fontWeight="semibold" fontSize="sm">
+                                  {melhorEnvioConfigured ? "Conta conectada" : "Conta não conectada"}
+                                </Text>
+                                <Text color="gray.600" fontSize="sm">
+                                  {melhorEnvioConfigured
+                                    ? store.melhorEnvioEnabled
+                                      ? "Cotação de frete disponível no checkout."
+                                      : "Frete desativado. A conta continua conectada."
+                                    : "Conecte sua conta para oferecer cotação de transportadoras."}
+                                </Text>
+                              </Box>
+                              {melhorEnvioConfigured && (
+                                <Menu>
+                                  <MenuButton
+                                    as={IconButton}
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label="Mais opções do Melhor Envio"
+                                    icon={<FiMoreHorizontal />}
+                                  />
+                                  <MenuList>
+                                    <MenuItem onClick={handleMelhorEnvioConnect}>
+                                      Reconectar conta
+                                    </MenuItem>
+                                  </MenuList>
+                                </Menu>
+                              )}
+                            </HStack>
                             {melhorEnvioConfigured && (
                               <ShippingOrigin
                                 address={store.melhorEnvioOriginAddress}
-                                onSave={(address) =>
-                                  updateField(
-                                    "melhorEnvioOriginAddress",
-                                    address,
-                                  )
-                                }
+                                onSave={(address) => {
+                                  updateField("melhorEnvioOriginAddress", address);
+                                  setSavedStore((current) => current && ({
+                                    ...current,
+                                    melhorEnvioOriginAddress: address,
+                                  }));
+                                }}
                               />
                             )}
-                            <Button
+                            {!melhorEnvioConfigured && <Button
+                              type="button"
                               mt={4}
                               leftIcon={<Icon as={FiTruck} boxSize={5} />}
                               colorScheme="brand"
+                              variant="solid"
                               onClick={handleMelhorEnvioConnect}
                               isLoading={melhorEnvioConnecting}
                               loadingText="Abrindo Melhor Envio"
@@ -1388,22 +1474,19 @@ const StoreSettings = ({ section = "store" }) => {
                               minH="40px"
                               py={2}
                             >
-                              {melhorEnvioConfigured
-                                ? "Reconectar conta Melhor Envio"
-                                : "Conectar Melhor Envio"}
-                            </Button>
+                              Conectar Melhor Envio
+                            </Button>}
                           </Box>
-                        )}
                       </Box>
                     </Box>
+                    )}
                   </Stack>
                 </Box>
               )}
 
-              {section !== "payments" && (
                 <Box
                   borderWidth="1px"
-                  borderColor="brand.200"
+                  borderColor={section === "shipping" ? "gray.200" : "brand.200"}
                   borderRadius="xl"
                   bgColor={"white"}
                   p={{ base: 3, sm: 5 }}
@@ -1416,7 +1499,9 @@ const StoreSettings = ({ section = "store" }) => {
                     spacing={3}
                   >
                     <Box minW={0}>
-                      <Text fontWeight="semibold">Pronto para atualizar?</Text>
+                      <Text fontWeight="semibold">
+                        {section === "payments" ? "Configuração de recebimentos" : section === "shipping" ? "Configuração de frete" : "Pronto para atualizar?"}
+                      </Text>
                       <Text color="gray.500" fontSize="sm">
                         {section === "payments"
                           ? "Salva a configuração de recebimentos."
@@ -1431,15 +1516,14 @@ const StoreSettings = ({ section = "store" }) => {
                       colorScheme="brand"
                       color="white"
                       isLoading={saving}
-                      isDisabled={Boolean(uploadingImage)}
+                      isDisabled={Boolean(uploadingImage) || !hasChanges}
                       flexShrink={0}
                       width={{ base: "full", sm: "auto" }}
                     >
-                      {section === "shipping" ? "Salvar frete" : "Salvar loja"}
+                      {section === "payments" ? "Salvar recebimentos" : section === "shipping" ? "Salvar frete" : "Salvar loja"}
                     </Button>
                   </Stack>
                 </Box>
-              )}
             </Stack>
           </Box>
         </Stack>

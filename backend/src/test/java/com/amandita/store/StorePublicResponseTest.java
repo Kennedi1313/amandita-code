@@ -9,6 +9,41 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class StorePublicResponseTest {
     @Test
+    void disablingPaymentsKeepsConnectionForAdminAndRemovesCheckoutAccess() {
+        Store store = new Store();
+        store.setPlan(StorePlan.COMPLETE);
+        store.setMpAccessToken("test-connection");
+        store.setMercadoPagoEnabled(true);
+        assertThat(StorePublicResponse.fromEntity(store, "public-key").mercadoPagoConfigured()).isTrue();
+
+        store.setMercadoPagoEnabled(false);
+        StorePublicResponse storefront = StorePublicResponse.fromEntity(store, "public-key");
+        StorePublicResponse admin = StorePublicResponse.fromEntityForAdmin(store, "public-key");
+        assertThat(storefront.mercadoPagoConfigured()).isFalse();
+        assertThat(storefront.mercadoPagoPublicKey()).isNull();
+        assertThat(admin.mercadoPagoConfigured()).isTrue();
+        assertThat(admin.mercadoPagoEnabled()).isFalse();
+        assertThat(store.getMpAccessToken()).isEqualTo("test-connection");
+        assertThat(store.isMercadoPagoAvailable()).isFalse();
+    }
+
+    @Test
+    void disablingShippingKeepsConnectionForAdminAndHidesItFromCheckout() {
+        Store store = new Store();
+        store.setPlan(StorePlan.COMPLETE);
+        store.setMelhorEnvioAccessToken("test-connection");
+        store.setMelhorEnvioEnabled(true);
+        assertThat(StorePublicResponse.fromEntity(store).melhorEnvioConfigured()).isTrue();
+        assertThat(store.isMelhorEnvioAvailable()).isTrue();
+
+        store.setMelhorEnvioEnabled(false);
+        assertThat(StorePublicResponse.fromEntity(store).melhorEnvioConfigured()).isFalse();
+        assertThat(StorePublicResponse.fromEntityForAdmin(store, null).melhorEnvioConfigured()).isTrue();
+        assertThat(store.getMelhorEnvioAccessToken()).isEqualTo("test-connection");
+        assertThat(store.isMelhorEnvioAvailable()).isFalse();
+    }
+
+    @Test
     void freePlanDoesNotExposePaidStorefrontFeatures() {
         Store store = new Store();
         store.setId(10L);

@@ -2,7 +2,7 @@ import type { GetServerSideProps } from "next";
 import { catalogPage } from "@/lib/storeMetadata";
 import { FiChevronDown } from "react-icons/fi";
 import PriceSliders from "@/components/priceSliders";
-import { priceError, priceToCents } from "@/lib/priceFilter";
+import { priceError, priceToCents, type PriceRange } from "@/lib/priceFilter";
 import { formatCurrency } from "@/lib/utils";
 import { useCallback, useRef, useEffect, useMemo, useState } from "react";
 import Item from "../../components/item";
@@ -39,9 +39,11 @@ const hasFilters = (filters: ProductFilters) =>
 function CategoryFilters({
   filters,
   onApply,
+  priceRange,
 }: {
   filters: ProductFilters;
   onApply: (next: ProductFilters) => void;
+  priceRange?: PriceRange | null;
 }) {
   const [draft, setDraft] = useState(filters);
   const [open, setOpen] = useState(false);
@@ -59,7 +61,7 @@ function CategoryFilters({
   }, [open]);
 
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-3 border-y border-gray-200 py-3 text-sm text-gray-900">
+    <div className="mb-5 flex flex-wrap items-center text-sm text-gray-900">
       <div
         ref={container}
         className="relative"
@@ -100,6 +102,7 @@ function CategoryFilters({
           >
             <PriceSliders
               values={draft}
+              range={priceRange}
               onChange={(change) => setDraft({ ...draft, ...change })}
               error={error}
             />
@@ -116,7 +119,7 @@ function CategoryFilters({
               <button
                 type="submit"
                 disabled={Boolean(error)}
-                className="h-11 rounded-lg bg-gray-950 px-5 font-semibold text-white disabled:opacity-50"
+                className="h-11 rounded-lg bg-primary px-5 font-semibold text-white disabled:opacity-50"
               >
                 Aplicar
               </button>
@@ -124,26 +127,30 @@ function CategoryFilters({
           </form>
         )}
       </div>
-      <label className="ml-auto flex h-11 min-w-0 items-center">
+      <label className="relative ml-auto flex h-11 min-w-0 items-center">
         <span className="sr-only">Ordenar por</span>
         <select
           value={filters.sort}
           onChange={(event) =>
             onApply({ ...filters, sort: event.target.value })
           }
-          className="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 font-medium sm:min-w-44"
+          className="h-11 min-w-0 flex-1 cursor-pointer appearance-none rounded-lg border border-gray-300 bg-white pl-4 pr-11 font-medium hover:border-gray-800"
         >
           <option value="newest">Mais recentes</option>
           <option value="price_asc">Menor preço</option>
           <option value="price_desc">Maior preço</option>
           <option value="name">Nome</option>
         </select>
+        <FiChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute right-4"
+        />
       </label>
     </div>
   );
 }
 
-export default function Home({ products, category, itemsCount }: HomeProps) {
+export default function Home({ products, category, itemsCount, priceRange }: HomeProps) {
   const [productList, setProductList] = useState<Product[]>(products);
   const [productListSize, setProductListSize] = useState<number>(itemsCount);
   const { currentPage, setCurrentPage } = usePagination();
@@ -309,7 +316,7 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
         </div>
       </header>
       {!isPromotionsPage && (
-        <CategoryFilters filters={appliedFilters} onApply={applyFilters} />
+        <CategoryFilters filters={appliedFilters} onApply={applyFilters} priceRange={priceRange} />
       )}
       {!isPromotionsPage && activeLabels.length > 0 && (
         <p className="mb-4 text-sm text-gray-700" role="status">
@@ -381,7 +388,7 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
             <button
               type="button"
               onClick={clearFilters}
-              className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg bg-gray-950 px-4 text-sm font-semibold text-white"
+              className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-white"
             >
               Limpar filtros
             </button>
@@ -389,7 +396,7 @@ export default function Home({ products, category, itemsCount }: HomeProps) {
           {!hasAppliedFilters && !isPromotionsPage && (
             <Link
               href="/"
-              className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg bg-gray-950 px-4 text-sm font-semibold text-white"
+              className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-white"
             >
               Ver destaques da loja
             </Link>
